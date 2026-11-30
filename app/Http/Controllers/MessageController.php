@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderMessage;
 use App\Models\User;
 use App\Rules\PlainText;
+use App\Support\ConversationInbox;
 use App\UserRole;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +23,10 @@ use Illuminate\View\View;
 
 class MessageController extends Controller
 {
+    private const string ReadOnlyMessage = 'Questa chat è seguita dal Rider assegnato: puoi solo leggerla.';
+
+    public const string ClosedMessage = 'La spedizione è stata consegnata: la conversazione è chiusa e si può solo consultare.';
+
     public function index(Request $request): View
     {
         $orders = $this->conversations($request);
@@ -48,32 +53,24 @@ class MessageController extends Controller
     /** @return LengthAwarePaginator<int, Order> */
     private function conversations(Request $request): LengthAwarePaginator
     {
-        // Un solo aggregato sui messaggi (servito dall'indice) invece di due sottoquery per ogni ordine con messaggi.
-        $conversations = OrderMessage::query()->toBase()->select('order_id')
-            ->selectRaw('MAX(created_at) AS messages_max_created_at, CAST(SUM(CASE WHEN user_id IS NULL AND read_at IS NULL THEN 1 ELSE 0 END) AS UNSIGNED) AS unread_count')
-            ->groupBy('order_id');
-
-        // Si ordinano solo gli identificativi; gli ordini completi si caricano per la pagina visualizzata.
         $rider = $request->user()->role === UserRole::Admin ? $request->query('rider') : null;
-        $page = Order::visibleTo($request->user())->joinSub($conversations, 'conversations', 'conversations.order_id', '=', 'orders.id')
+        $orders = Order::visibleTo($request->user())
             ->when($rider === 'none', fn ($query) => $query->whereNull('orders.rider_id'))
-            ->when(is_string($rider) && $rider !== 'none', fn ($query) => $query->whereIn('orders.rider_id', User::where('slug', $rider)->select('id')))
-            ->select('orders.id', 'conversations.messages_max_created_at', 'conversations.unread_count')
-            ->orderByDesc('conversations.messages_max_created_at')->orderByDesc('orders.id')->paginate(15, ['*'], 'conversations_page')->withQueryString();
-        $orders = Order::whereKey($page->getCollection()->modelKeys())->withDisplayIdentity()->with(['latestMessage.user', 'rider'])->get()->keyBy('id');
+            ->when(is_string($rider) && $rider !== 'none', fn ($query) => $query->whereIn('orders.rider_id', User::where('slug', $rider)->select('id')));
 
-        return $page->setCollection($page->getCollection()->map(fn (Order $row): Order => $orders[$row->id]->setRawAttributes([
-            ...$orders[$row->id]->getAttributes(), 'messages_max_created_at' => $row->messages_max_created_at, 'unread_count' => $row->unread_count,
-        ], true)));
+        return app(ConversationInbox::class)->paginate($orders, true, fn ($query) => $query->withDisplayIdentity()->with(['latestMessage.user', 'rider', 'pickupRider:id,slug,name', 'deliveryRider:id,slug,name']), 15, 'conversations_page');
     }
 
     public function store(Request $request, Order $order, NotifyOrderParticipants $notify): RedirectResponse|JsonResponse
     {
-        Gate::authorize('update', $order);
+        $this->authorizeConversation($request->user(), $order);
+        abort_unless($order->acceptsMessages(), 409, self::ClosedMessage);
         $data = $request->validate(['body' => ['required', 'string', 'max:2000', new PlainText(multiline: true)], 'submission_key' => ['nullable', 'uuid']]);
         DB::transaction(function () use ($request, $order, $data, $notify) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
-            Gate::authorize('update', $locked);
+            $this->authorizeConversation($request->user(), $locked);
+            // Il controllo sull'ordine bloccato esclude il messaggio che arriva insieme alla conferma di consegna.
+            abort_unless($locked->acceptsMessages(), 409, self::ClosedMessage);
             if (! empty($data['submission_key'])) {
                 $existing = $locked->messages()->where('submission_key', $data['submission_key'])->first();
                 if ($existing) {
@@ -99,7 +96,10 @@ class MessageController extends Controller
     public function read(Request $request, Order $order, AcknowledgeMessages $acknowledge): RedirectResponse|JsonResponse
     {
         Gate::authorize('update', $order);
-        $acknowledge->handle($request, $order, false);
+        // Chi legge soltanto non lascia conferme: né «Consegnato» né «Letto».
+        if ($request->user()->can('converse', $order)) {
+            $acknowledge->handle($request, $order, false);
+        }
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Stato aggiornato.']);
         }
@@ -109,17 +109,28 @@ class MessageController extends Controller
 
     public function share(Request $request, Order $order): RedirectResponse
     {
-        Gate::authorize('update', $order);
+        $this->authorizeConversation($request->user(), $order);
+        // Il link del cliente apre dati della consegna: non spetta al Rider incaricato del solo ritiro.
+        abort_unless($order->recipientVisibleTo($request->user()), 403);
         $data = $request->validate(['action' => ['required', 'in:renew,revoke']]);
-        DB::transaction(function () use ($order, $data) {
+        DB::transaction(function () use ($request, $order, $data) {
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
-            Gate::authorize('update', $locked);
+            $this->authorizeConversation($request->user(), $locked);
+            // Dopo la consegna si può solo revocare il link: rinnovarlo riaprirebbe una conversazione chiusa.
+            abort_if($data['action'] === 'renew' && ! $locked->acceptsMessages(), 409, self::ClosedMessage);
             $locked->conversation_token = $data['action'] === 'renew' ? Str::random(64) : null;
             $locked->conversation_expires_at = $data['action'] === 'renew' ? now()->addDays(30) : null;
             $locked->save();
         });
 
         return back()->with('status', $data['action'] === 'renew' ? 'Nuovo link creato. Il precedente non è più valido.' : 'Accesso cliente revocato.');
+    }
+
+    /** L'Admin in sola lettura riceve un conflitto, non un accesso negato: la chat può essere passata a un Rider mentre era aperta. */
+    private function authorizeConversation(User $user, Order $order): void
+    {
+        Gate::authorize('update', $order);
+        abort_unless($user->can('converse', $order), 409, self::ReadOnlyMessage);
     }
 
     /**
@@ -132,7 +143,7 @@ class MessageController extends Controller
         if ($request->user()->role !== UserRole::Admin) {
             return null;
         }
-        $order->loadMissing('rider');
+        $order->loadMissing(['rider', 'pickupRider', 'deliveryRider']);
         $messages = $order->messages()->with('user:id,role')->orderBy('created_at')->orderBy('id')->get(['id', 'user_id', 'created_at']);
         $replies = [];
         $pendingCustomerAt = null;
@@ -147,7 +158,7 @@ class MessageController extends Controller
         $staff = $messages->whereNotNull('user_id');
 
         return [
-            'rider' => $order->rider,
+            'rider' => $order->customerRider(),
             'rider_messages' => $order->rider_id ? $staff->where('user_id', $order->rider_id)->count() : 0,
             'admin_messages' => $staff->filter(fn (OrderMessage $message): bool => $message->user?->role === UserRole::Admin && $message->user_id !== $order->rider_id)->count(),
             'other_staff_messages' => $staff->filter(fn (OrderMessage $message): bool => $message->user?->role !== UserRole::Admin && $message->user_id !== $order->rider_id)->count(),

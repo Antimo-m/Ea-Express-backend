@@ -13,7 +13,7 @@
             <article @class(['surface','rate-card','is-inactive'=>!$rate->active]) data-rate="{{ json_encode($rate) }}">
                 <header><span class="eyebrow">{{ $rate->area ?: 'Località' }}</span><x-ui.status-badge :tone="$rate->active && !$rate->archived_at ? 'green' : 'neutral'" :label="$rate->archived_at ? 'Archiviata' : ($rate->active ? 'Attiva' : 'Disattivata')" /></header>
                 <div class="card-heading"><h2 class="mb-0"><span class="data-label">Località</span>{{ $rate->city }}</h2></div><p class="small">{{ $rate->shipping_type === 'external' ? 'Fuori regione'.($rate->carrier_name ? ' · '.$rate->carrier_name : '') : 'Regionale' }}</p>@if($rate->shipping_type === 'external')<p class="small">Costo vettore: {{ \App\Support\Money::format($rate->carrier_cost_cents) }} · Margine: {{ \App\Support\Money::format($rate->price_cents - $rate->carrier_cost_cents) }}</p>@endif
-                @if($rate->territory_review_required)<p class="small text-danger">Comune da verificare: tariffa esclusa dai preventivi.</p>@endif<p class="rate-location">{{ collect([$rate->zone, ($rate->postal_codes || $rate->postal_code) ? 'CAP '.implode(', ', $rate->postal_codes ?: [$rate->postal_code]) : null, $rate->street])->filter()->join(' · ') ?: 'Intera località' }}</p>
+                @if($rate->territory_review_required)<p class="small text-danger">Comune da verificare: tariffa esclusa dai preventivi.</p>@endif<p class="rate-location">{{ collect([$rate->zone, ($rate->postal_codes || $rate->postal_code) ? 'CAP '.implode(', ', $rate->postal_codes ?: [$rate->postal_code]) : null, $rate->street])->filter()->join(' · ') ?: ($rate->is_default ? 'Tutta Italia, esclusa la Campania' : 'Intera località') }}</p>
                 <div class="rate-price"><span>Costo spedizione</span><strong>{{ \App\Support\Money::format($rate->price_cents) }}</strong></div>
                 <p class="rate-time"><span class="data-label">Tempi di consegna</span><x-ui.icon name="clock"/> {{ $rate->delivery_time ?: 'Tempi da confermare' }}</p>
                 @if(auth()->user()->role === \App\UserRole::Admin)
@@ -36,6 +36,7 @@
         <form data-rate-form class="form-stack">
             <div class="modal-content-area field-grid">
                 <div><label class="form-label" for="rate-type">Servizio</label><select class="form-select" id="rate-type" name="shipping_type" required><option value="regional">Regionale</option><option value="external">Fuori regione</option></select></div>
+                <p class="rate-general-note" data-general-rate-note hidden><x-ui.icon name="globe-europe-africa" /><span><strong>Una sola tariffa, senza comune</strong>Vale per tutte le destinazioni fuori dalla Campania.</span></p>
                 <div data-external-rate-fields class="field-grid"><x-ui.field name="carrier_name" label="Vettore previsto" maxlength="100"/>
                 <x-ui.field name="carrier_cost" label="Costo vettore previsto (€, facoltativo)" inputmode="decimal" pattern="[0-9]{1,6}([.,][0-9]{1,2})?"/>
                 <x-ui.field name="delivery_days_min" label="Giorni lavorativi minimi dal ritiro" type="number" min="1" max="365"/>

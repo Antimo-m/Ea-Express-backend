@@ -7,3 +7,6 @@
 @else
     <span class="delivery-rider is-uncertain">Rider della consegna non registrato</span>
 @endif
+@if($order->usesLogistics() && $order->relationLoaded('pickupRider') && $order->pickupRider)
+    <span class="delivery-rider"><x-ui.icon name="box-arrow-up" /> Ritirata da <b>{{ $order->pickupRider->name }}</b></span>
+@endif

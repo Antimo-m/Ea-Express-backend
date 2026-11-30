@@ -2,11 +2,13 @@ import { applyWorkspaceSnapshot, refreshWorkspace, workspaceFeedback } from './w
 import { showFieldErrors } from './form-validation';
 
 const pending = new WeakSet();
+// Un campo name="action" copre form.action: l'indirizzo si legge sempre dall'attributo.
+const endpoint = form => new URL(form.getAttribute('action') || location.href, location.href);
 const specialized = '[data-financial-form],[data-order-action],[data-rate-form],[data-prevent-repeat],.message-composer,.staff-booking-form';
 
 export function handlesWorkspaceForm(form) {
     if (!document.body.classList.contains('ea-app') || !form.closest('main') || form.method.toLowerCase() === 'get' || form.matches(specialized)) return false;
-    const target = new URL(form.action, location.href);
+    const target = endpoint(form);
     if (target.origin !== location.origin) return false;
     const method = form.querySelector('[name="_method"]')?.value.toLowerCase();
     if (['/logout', '/orders', '/orders/checkout/edit'].includes(target.pathname) || (target.pathname === '/profile' && method === 'delete')) return false;
@@ -30,7 +32,7 @@ document.addEventListener('submit', async event => {
     if (!feedback) { feedback = document.createElement('p'); feedback.dataset.workspaceFormFeedback = ''; feedback.className = 'form-feedback'; form.append(feedback); }
     feedback.textContent = ''; feedback.setAttribute('role', 'status');
     try {
-        const response = await fetch(form.action, { method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+        const response = await fetch(endpoint(form), { method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
         const json = response.headers.get('content-type')?.includes('application/json');
         const result = json ? await response.json() : null;
         const destination = new URL(response.url);
@@ -45,8 +47,11 @@ document.addEventListener('submit', async event => {
         saved = true;
         form.removeAttribute('aria-busy');
         form.closest('dialog')?.close();
-        if (!json && destination.pathname === location.pathname && destination.search === location.search) {
+        const movedProfile = form.hasAttribute('data-follow-profile-redirect') && response.redirected
+            && destination.origin === location.origin && destination.pathname !== location.pathname;
+        if (!json && (movedProfile || (destination.pathname === location.pathname && destination.search === location.search))) {
             applyWorkspaceSnapshot(new DOMParser().parseFromString(await response.text(), 'text/html'), { form });
+            if (movedProfile) history.replaceState(history.state, '', destination);
         } else {
             await refreshWorkspace({ form });
         }

@@ -71,7 +71,7 @@ class ShippingRatePostalRevisionTest extends TestCase
             ->assertCreated()->assertJsonPath('data.territory_review_required', false)->json('data.slug');
         $this->patchJson('/rates/'.$corrected.'/state', ['active' => true])->assertOk()->assertJsonPath('data.postal_code', '10010');
 
-        $this->getJson('/rates/quote?city=Samone&province=TO&postal_code=10010')->assertJsonPath('available', true);
+        $this->getJson('/rates/quote?city=Samone&province=TO&postal_code=10010')->assertJsonPath('territory_valid', true)->assertJsonPath('availability_status', 'service_mismatch');
         $this->assertNull($rate->fresh()->postal_code);
     }
 

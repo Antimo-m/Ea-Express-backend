@@ -61,12 +61,12 @@
                     <x-ui.field width="city" name="delivery_city" label="Comune di consegna" :value="old('delivery_city')" required />
                     <x-ui.field width="postal" name="delivery_postal_code" label="CAP consegna" :value="old('delivery_postal_code')" pattern="[0-9]{5}" maxlength="5" inputmode="numeric" help="Automatico se il comune ha un solo CAP." required />
                 </div>
+                <p class="territory-feedback small" data-territory-feedback role="status"></p>
                 <div class="booking-grid booking-location-details">
                     <x-ui.field width="zone" name="delivery_zone" label="Zona / quartiere (facoltativo)" :value="old('delivery_zone')" maxlength="100" />
                     <x-ui.field width="province" name="delivery_province" label="Provincia" :value="old('delivery_province')" maxlength="100" required />
                     <x-ui.field width="region" name="delivery_region" label="Regione" :value="old('delivery_region')" maxlength="100" required />
                 </div>
-                <p class="territory-feedback small" data-territory-feedback role="status"></p>
             </section>
             <section class="surface form-section booking-step">
                 <h2><span class="booking-step-number">03</span> Data e orario</h2>

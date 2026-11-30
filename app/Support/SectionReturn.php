@@ -21,7 +21,7 @@ class SectionReturn
 
     /** Pagine principali di sezione per l'area amministrativa e operativa. */
     public const array Homes = [
-        'dashboard', 'orders.incoming', 'orders.in-progress', 'orders.history', 'pickups.index', 'pickups.day',
+        'dashboard', 'orders.incoming', 'orders.in-progress', 'orders.history', 'warehouse.index', 'pickups.index', 'pickups.day',
         'messages.index', 'notifications.index', 'customers.index', 'users.index', 'rates.index', 'balance.index',
         'pending.index', 'reports.index', 'recipient-incidents.index', 'settings.index', 'rider-operations.index',
         'rider-operations.mine', 'rider-operations.detail', 'rider-operations.zone-orders',

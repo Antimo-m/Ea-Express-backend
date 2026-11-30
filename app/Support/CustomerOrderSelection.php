@@ -14,7 +14,7 @@ class CustomerOrderSelection
 {
     public function query(Request $request): Builder
     {
-        $data = $request->validate(['shipping_type' => ['nullable', 'in:regional,external'], 'sender_type' => ['nullable', Rule::enum(SenderType::class)], 'q' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', Rule::enum(OrderStatus::class)], 'kind' => ['nullable', 'in:pickup'], 'courier' => ['prohibited'], 'has_messages' => ['nullable', 'boolean'], 'unread_messages' => ['nullable', 'boolean'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'page' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validate(['shipping_type' => ['nullable', 'in:regional,external'], 'sender_type' => ['nullable', Rule::enum(SenderType::class)], 'q' => ['nullable', 'string', 'max:100'], 'status' => ['nullable', Rule::enum(OrderStatus::class)], 'kind' => ['nullable', 'in:pickup'], 'section' => ['nullable', 'in:active,history'], 'courier' => ['prohibited'], 'has_messages' => ['nullable', 'boolean'], 'unread_messages' => ['nullable', 'boolean'], 'from' => ['nullable', 'date_format:Y-m-d'], 'to' => ['nullable', 'date_format:Y-m-d'], 'page' => ['nullable', 'integer', 'min:1']]);
         $query = Order::where('customer_id', $request->user()->id);
         if (! empty($data['shipping_type'])) {
             $query->where('shipping_type', $data['shipping_type']);
@@ -33,6 +33,13 @@ class CustomerOrderSelection
         }
         if (! empty($data['status'])) {
             $query->where('status', $data['status']);
+        }
+        // Spedizioni mostra le richieste ancora in lavorazione, lo Storico quelle concluse (consegnate, annullate o rifiutate).
+        if (($data['section'] ?? null) === 'active') {
+            $query->whereNotIn('status', OrderStatus::closed());
+        }
+        if (($data['section'] ?? null) === 'history') {
+            $query->whereIn('status', OrderStatus::closed());
         }
         if (($data['kind'] ?? null) === 'pickup') {
             $query->whereNotIn('status', OrderStatus::closed())->whereDoesntHave('events', fn ($q) => $q->where('status', OrderStatus::PickedUp));

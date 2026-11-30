@@ -1,7 +1,7 @@
 @props(['incident', 'id' => null])
-@php($id ??= 'incident-correction-'.$incident->id)
+@php($id ??= 'incident-correction-'.$incident->slug)
 <x-ui.action-dialog :id="$id" title="Modifica dati o rimuovi segnalazione" :description="$incident->recipient['recipient_name'].' · Rettifica di questo episodio; i dati storici dell’ordine restano invariati.'" :open="$errors->any() && old('dialog_id') === $id">
-    <form method="post" action="{{ route('recipient-incidents.update', $incident) }}" class="form-stack" data-confirm-close-only>
+    <form method="post" action="{{ route('recipient-incidents.update', $incident) }}" class="form-stack" data-confirm-close-only data-follow-profile-redirect>
         @csrf @method('patch')
         <input type="hidden" name="version" value="{{ $incident->version }}">
         <input type="hidden" name="dialog_id" value="{{ $id }}">

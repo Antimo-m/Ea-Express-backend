@@ -161,12 +161,14 @@ class PaymentIntegrityTest extends TestCase
         Event::assertDispatchedTimes(WorkspaceUpdated::class, 4);
     }
 
-    public function test_a_zero_price_cannot_create_a_zero_value_regional_receipt(): void
+    public function test_a_zero_price_records_one_zero_value_receipt_without_duplicates(): void
     {
         $order = $this->order(['shipping_type' => 'regional', 'price_cents' => 0, 'quoted_price_cents' => 0]);
         $this->actingAs(User::factory()->create(['role' => UserRole::Admin]))
-            ->postJson('/balance/'.$order->slug.'/payment', ['action' => 'receive', 'version' => 1])->assertUnprocessable();
-        $this->assertNull($order->fresh()->paid_at);
-        $this->assertDatabaseCount('payment_entries', 0);
+            ->postJson('/balance/'.$order->slug.'/payment', ['action' => 'receive', 'version' => 1])->assertOk();
+        $this->assertNotNull($order->fresh()->paid_at);
+        $this->assertDatabaseHas('payment_entries', ['order_id' => $order->id, 'kind' => 'receipt', 'amount_cents' => 0, 'cash_amount_cents' => 0, 'ea_amount_cents' => 0]);
+        $this->postJson('/balance/'.$order->slug.'/payment', ['action' => 'receive', 'version' => 2])->assertUnprocessable();
+        $this->assertDatabaseCount('payment_entries', 1);
     }
 }

@@ -38,7 +38,8 @@ class DeactivatedAccounts
     /** @return array{orders: int, financial: int, pending: int, proposal: string} */
     public function retention(User $user): array
     {
-        $orders = Order::query()->where(fn ($query) => $query->where('customer_id', $user->id)->orWhere('rider_id', $user->id)->orWhere('created_by', $user->id))->count();
+        $orders = Order::query()->where(fn ($query) => $query->where('customer_id', $user->id)->orWhere('rider_id', $user->id)->orWhere('created_by', $user->id)
+            ->orWhere('pickup_rider_id', $user->id)->orWhere('delivery_rider_id', $user->id)->orWhere('custody_rider_id', $user->id))->count();
         $financial = PaymentEntry::where('user_id', $user->id)->count() + Expense::where('user_id', $user->id)->count() + FinancialMovement::where('user_id', $user->id)->orWhere('customer_id', $user->id)->count();
         $pending = PendingAccount::where('customer_id', $user->id)->whereIn('state', ['open', 'partially_paid'])->count();
 

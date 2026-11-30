@@ -152,6 +152,9 @@
 .rider-period .rider-period-form input, .rider-period .rider-period-form select { inline-size: 100%; }
 .rider-period .rider-period-actions { justify-self: start; align-self: end; }
 .rider-period-help { grid-column: 1 / -1; margin: 0; font-size: .74rem; color: var(--ea-muted); }
+@media (min-width: 992px) {
+  .rider-period { width: fit-content; max-width: 100%; }
+}
 
 /* Avanzamento: la strada delle consegne. Il pacco si ferma alla percentuale reale di completamento. */
 .rider-track { display: grid; gap: 16px; padding: 18px 20px 16px; border-radius: var(--ea-radius-card); background: var(--ea-graphite); color: var(--ea-canvas); overflow: hidden; }

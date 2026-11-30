@@ -6,14 +6,15 @@
     $position = $progress['position'];
     $journeyState = $progress['state'];
     $terminal = $journeyState === 'stopped';
-    $headline = $exception['label'] ?? $steps[$position]['label'];
+    $headline = $exception['label'] ?? $progress['headline'] ?? $steps[$position]['label'];
+    $pending = ! $exception && ($progress['headline'] ?? null) !== null;
 @endphp
 {{-- Il camion si posiziona solo in base allo stato registrato: nessun avanzamento a tempo, nessuna posizione geografica. --}}
 <section {{ $attributes->merge(['class' => 'surface shipment-progress journey']) }} aria-labelledby="order-progress-title" aria-live="polite"
     data-journey data-journey-position="{{ $position }}" data-journey-state="{{ $journeyState }}" @if($celebrate) data-journey-celebrate="{{ $celebrate }}" @endif style="--journey-stops: {{ $stopCount }}; --journey-at: {{ $position }};">
     <header class="journey-heading">
         <div><span class="eyebrow">AVANZAMENTO SPEDIZIONE</span><h2 id="order-progress-title">Il percorso dell’ordine</h2></div>
-        <p class="journey-now"><span class="journey-now-label">{{ $exception ? 'Spedizione interrotta' : ($journeyState === 'arrived' ? 'Spedizione completata' : 'Fase attuale') }}</span><strong>{{ $headline }}</strong><span class="journey-now-count">Tappa {{ $position + 1 }} di {{ $stopCount }} · solo passaggi registrati</span></p>
+        <p class="journey-now"><span class="journey-now-label">{{ $exception ? 'Spedizione interrotta' : ($journeyState === 'arrived' ? 'Spedizione completata' : 'Fase attuale') }}</span><strong>{{ $headline }}</strong><span class="journey-now-count">@if($pending){{ $stopCount }} tappe per il tuo compito · solo passaggi registrati @else Tappa {{ $position + 1 }} di {{ $stopCount }} · solo passaggi registrati @endif</span></p>
     </header>
     <div class="journey-scene" aria-hidden="true">
         <div class="journey-road">

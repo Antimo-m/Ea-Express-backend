@@ -197,7 +197,9 @@ class CustomerPortalTest extends TestCase
         foreach (['rider_arriving', 'picked_up', 'in_transit', 'out_for_delivery', 'delivered'] as $status) {
             $this->patch(route('orders.update', $order), ['status' => $status, 'version' => $order->fresh()->version])->assertSessionHasNoErrors();
         }
-        $this->postJson(route('messages.store', $order), ['body' => 'Consegna completata'])->assertCreated();
+        // Alla consegna la conversazione si chiude anche per il Rider che l'ha completata.
+        $this->postJson(route('messages.store', $order), ['body' => 'Consegna completata'])->assertConflict();
+        $this->assertDatabaseMissing('order_messages', ['body' => 'Consegna completata']);
         $this->get('/tracking')->assertNotFound();
         $this->actingAs($otherRider)->get(route('orders.show', $order))->assertNotFound();
         $this->getJson(route('messages.show', $order))->assertNotFound();

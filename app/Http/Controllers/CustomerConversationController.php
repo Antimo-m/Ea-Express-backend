@@ -8,6 +8,7 @@ use App\Rules\PlainText;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class CustomerConversationController extends Controller
@@ -21,7 +22,7 @@ class CustomerConversationController extends Controller
     {
         $order = $this->order($token);
 
-        return view('messages.customer', ['reference' => $order->reference, 'token' => $token, 'messages' => $order->messages()->latest()->orderByDesc('id')->paginate(30)]);
+        return view('messages.customer', ['reference' => $order->reference, 'token' => $token, 'closed' => ! $order->acceptsMessages(), 'messages' => $order->messages()->latest()->orderByDesc('id')->paginate(30)]);
     }
 
     public function store(Request $request, string $token, NotifyOrderParticipants $notify): RedirectResponse
@@ -29,6 +30,9 @@ class CustomerConversationController extends Controller
         $data = $request->validate(['body' => ['required', 'string', 'max:2000', new PlainText(multiline: true)]]);
         DB::transaction(function () use ($token, $data, $notify) {
             $order = Order::query()->where('conversation_token', $token)->where('conversation_expires_at', '>', now())->lockForUpdate()->firstOrFail();
+            if (! $order->acceptsMessages()) {
+                throw ValidationException::withMessages(['body' => MessageController::ClosedMessage]);
+            }
             $order->messages()->create($data);
             $notify->handle($order, 'Nuovo messaggio dal cliente', null, true);
         }, 3);

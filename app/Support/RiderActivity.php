@@ -29,11 +29,11 @@ class RiderActivity
         'issues' => [OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue, OrderStatus::Rescheduled],
     ];
 
-    /** @return array{waiting: int, scheduled: int, picked: int, travelling: int, issues: int, open: int, late: int, open_tariff_cents: int, open_missing_prices: int} */
+    /** @return array{to_collect: int, waiting: int, scheduled: int, picked: int, travelling: int, issues: int, open: int, late: int, open_tariff_cents: int, open_missing_prices: int} */
     public function current(int $riderId): array
     {
         $open = Order::query()->where('rider_id', $riderId)->whereNotIn('status', [...OrderStatus::closed(), OrderStatus::Received->value]);
-        $statuses = (clone $open)->toBase()->selectRaw('status, COUNT(*) AS total, COALESCE(SUM(price_cents), 0) AS tariff, SUM(CASE WHEN price_cents IS NULL THEN 1 ELSE 0 END) AS missing')->groupBy('status')->get()->keyBy('status');
+        $statuses = (clone $open)->toBase()->selectRaw('status, COUNT(*) AS total')->groupBy('status')->get()->keyBy('status');
         $counts = [];
         foreach (self::CurrentStates as $key => $states) {
             $counts[$key] = array_sum(array_map(fn (OrderStatus $status): int => (int) ($statuses[$status->value]->total ?? 0), $states));
@@ -44,7 +44,22 @@ class RiderActivity
         $late = (clone $open)->where(fn ($orders) => $orders->where('estimated_at', '<', $now)
             ->orWhere(fn ($pickup) => $pickup->whereNull('estimated_at')->where('pickup_date', '<', $today)->whereIn('status', [OrderStatus::Accepted, OrderStatus::PickupScheduled, OrderStatus::RiderArriving])))->count();
 
-        return [...$counts, 'open' => (int) $statuses->sum('total'), 'late' => $late, 'open_tariff_cents' => (int) $statuses->sum('tariff'), 'open_missing_prices' => (int) $statuses->sum('missing')];
+        return [...$counts, 'to_collect' => Order::query()->awaitingCollectionBy($riderId)->count(), 'late' => $late, ...$this->forecast($riderId)];
+    }
+
+    /** @return array{open: int, open_tariff_cents: int, open_missing_prices: int} */
+    public function forecast(int $riderId): array
+    {
+        $workload = app(RiderWorkload::class);
+        $prices = ['price_cents', 'pricing_version', 'price_state'];
+        $assigned = $workload->deliveries($riderId)->select($prices)->toBase()
+            ->unionAll($workload->legacy($riderId)->select($prices)->toBase());
+        $confirmedPrice = "CASE WHEN pricing_version = 0 OR price_state = 'agreed' THEN price_cents END";
+        $forecast = DB::query()->fromSub($assigned, 'assigned_deliveries')
+            ->selectRaw("COUNT(*) AS total, COALESCE(SUM($confirmedPrice), 0) AS tariff, COUNT(*) - COUNT($confirmedPrice) AS missing")
+            ->first();
+
+        return ['open' => (int) $forecast->total, 'open_tariff_cents' => (int) $forecast->tariff, 'open_missing_prices' => (int) $forecast->missing];
     }
 
     /**
@@ -62,7 +77,7 @@ class RiderActivity
         $delivered = 0;
         $tariff = 0;
         $missing = 0;
-        foreach ($this->deliveries($riderId, $range)->select(['event.created_at', 'orders.price_cents'])->orderBy('event.created_at')->cursor() as $row) {
+        foreach ($this->deliveries($riderId, $range)->orderBy('created_at')->cursor() as $row) {
             $key = $this->bucketKey(Carbon::parse($row->created_at, 'UTC')->timezone('Europe/Rome'), $granularity);
             $delivered++;
             $missing += (int) ($row->price_cents === null);
@@ -84,12 +99,19 @@ class RiderActivity
      */
     public function deliveries(int $riderId, array $range): QueryBuilder
     {
-        return $this->attributedEvents($riderId, OrderStatus::Delivered, $range)
+        $events = $this->attributedEvents($riderId, OrderStatus::Delivered, $range)
             ->where('orders.status', OrderStatus::Delivered->value)
             ->whereNotExists(fn ($later) => $later->selectRaw('1')->from('order_events AS later')->whereColumn('later.order_id', 'event.order_id')
                 ->where('later.status', OrderStatus::Delivered->value)->whereNull('later.delay_action')
                 ->where(fn ($after) => $after->whereColumn('later.created_at', '>', 'event.created_at')
-                    ->orWhere(fn ($same) => $same->whereColumn('later.created_at', 'event.created_at')->whereColumn('later.id', '>', 'event.id'))));
+                    ->orWhere(fn ($same) => $same->whereColumn('later.created_at', 'event.created_at')->whereColumn('later.id', '>', 'event.id'))))
+            ->select(['event.created_at', 'orders.price_cents']);
+        $legacy = Order::query()->where('status', OrderStatus::Delivered)->where('rider_id', $riderId)
+            ->whereBetween('delivered_at', $range)
+            ->whereDoesntHave('events', fn ($events) => $events->where('status', OrderStatus::Delivered)->whereNull('delay_action'))
+            ->selectRaw('delivered_at AS created_at, price_cents');
+
+        return DB::query()->fromSub($events->unionAll($legacy->toBase()), 'deliveries');
     }
 
     /**

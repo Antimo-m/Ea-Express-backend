@@ -13,7 +13,7 @@ class NotifyOrderParticipants
 {
     public function handle(Order $order, string $title, ?int $actorId, bool $message = false, bool $requiresAdministration = false): void
     {
-        $requiresAdministration = $requiresAdministration || $order->rider_id === null || (! $message && in_array($order->status, [
+        $requiresAdministration = $requiresAdministration || $order->rider_id === null || ($message && $order->respondingRider() === null) || (! $message && in_array($order->status, [
             OrderStatus::Received, OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue, OrderStatus::Rescheduled, OrderStatus::Cancelled,
         ], true));
         WorkspaceUpdated::dispatch($order->id, $message ? 'messages' : 'order');

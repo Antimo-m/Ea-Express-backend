@@ -8,6 +8,7 @@ use App\Support\OrderProgress;
 use App\Support\ShippingQuote;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 
 class CustomerOrderResource extends JsonResource
 {
@@ -39,9 +40,12 @@ class CustomerOrderResource extends JsonResource
             'receipt' => $this->resource->receiptData(),
             'price_cents' => $this->price_cents, 'tracking_active' => $this->tracking_started_at !== null, 'estimated_at' => in_array($this->status->value, OrderStatus::closed(), true) ? null : $this->estimated_at?->toIso8601String(),
             'delivered_at' => $this->delivered_at?->toIso8601String(), 'created_at' => $this->created_at->toIso8601String(),
-            'messages_count' => $this->whenCounted('messages'), 'unread_messages_count' => $this->whenCounted('unread_messages'),
+            'messages_count' => $this->whenCounted('messages'), 'unread_messages_count' => $this->whenCounted('unread_messages', default: fn () => $this->whenHas('unread_count', fn ($count) => (int) $count)),
+            'messages_closed' => ! $this->resource->acceptsMessages(),
+            'messages_close_at' => $this->resource->acceptsMessages() ? $this->resource->conversationClosesAt()?->toIso8601String() : null,
+            'last_message' => $this->whenLoaded('latestMessage', fn () => $this->latestMessage ? ['body' => Str::limit($this->latestMessage->body, 140), 'sender' => $this->latestMessage->user_id ? 'team' : 'customer', 'created_at' => $this->latestMessage->created_at->toIso8601String()] : null),
             'can_edit' => $this->resource->customerEditable(), 'can_cancel' => $this->resource->customerEditable(),
-            'rider' => $this->whenLoaded('rider', fn () => $this->rider ? ['slug' => $this->rider->slug, 'name' => $this->rider->name] : null),
+            'rider' => $this->whenLoaded('rider', fn () => ($rider = $this->resource->customerRider()) ? ['slug' => $rider->slug, 'name' => $rider->name] : null),
             'progress' => $this->whenLoaded('events', fn () => app(OrderProgress::class)->forCustomer($this->resource)),
             'events' => $this->whenLoaded('events', fn () => $this->events->whereNull('delay_action')->values()->map(fn ($event) => ['slug' => $event->slug, 'status' => $event->status->value, 'label' => $event->label(), 'schedule_change' => $event->schedule_change, 'message' => $event->public_note, 'created_at' => $event->created_at->toIso8601String()])),
         ];

@@ -21,7 +21,7 @@ class ShipmentCardInformationTest extends TestCase
     {
         return [
             'admin' => ['/dashboard', 'dashboard-order-preview', OrderStatus::Accepted, false],
-            'rider' => ['/dashboard', 'dispatch-row', OrderStatus::Accepted, true],
+            'rider' => ['/dashboard', 'dashboard-order-preview', OrderStatus::Accepted, true],
             'incoming' => ['/orders/incoming', 'operational-order-main', OrderStatus::Received, false],
             'in-progress' => ['/orders/in-progress', 'operational-order-main', OrderStatus::Accepted, false],
             'archive' => ['/orders/history', 'history-order', OrderStatus::Delivered, false],
@@ -41,6 +41,7 @@ class ShipmentCardInformationTest extends TestCase
         $order = Order::factory()->create([
             'created_by' => $admin->id, 'customer_id' => $customer->id, 'store_name' => 'Mario Rossi',
             'rider_id' => $status === OrderStatus::Received ? null : $rider->id, 'status' => $status,
+            'parcel_count' => 2, 'package_type' => 'fragile',
             'reference' => 'EA-2026-CARD', 'recipient_name' => 'Giuseppe Bianchi',
             'pickup_date' => '2026-11-09', 'pickup_from' => '10:00', 'pickup_to' => '12:30',
             'pickup_address' => 'Via Roma', 'pickup_street_number' => '12', 'pickup_postal_code' => '80100', 'pickup_city' => 'Napoli',
@@ -60,6 +61,10 @@ class ShipmentCardInformationTest extends TestCase
         $places = $cardClass === 'pickup-order-card' ? ['CAP80100', 'ComuneNapoli', 'CAP81100', 'ComuneCaserta', 'MittenteMario Rossi'] : ['80100 Napoli', '81100 Caserta'];
         foreach (['EA-2026-CARD', 'Mario Rossi', 'Giuseppe Bianchi', 'Via Roma 12', 'Via Milano 24', ...$places, '09/11/2026', '10:00–12:30', $status->label(), $status === OrderStatus::Received ? 'In attesa di assegnazione' : 'Sara'] as $detail) {
             $this->assertStringContainsString($detail, $text, $detail.' missing from '.$cardClass);
+        }
+        if ($asRider) {
+            $this->assertStringContainsString('2 colli', $text);
+            $this->assertStringContainsString('FRAGILE', $text);
         }
         $response->assertSee(route('orders.show', $order));
 

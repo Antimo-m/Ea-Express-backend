@@ -10,7 +10,7 @@ use Illuminate\Support\Carbon;
 class EconomicAuditPresenter
 {
     private const Fields = [
-        'rider_id' => 'Rider', 'assigned_by' => 'Assegnato da', 'assigned_at' => 'Assegnato il', 'email_verified_at' => 'Email verificata il', 'name' => 'Nome', 'email' => 'Email', 'role' => 'Ruolo',
+        'rider_id' => 'Rider', 'pickup_rider_id' => 'Rider di ritiro', 'delivery_rider_id' => 'Rider di spedizione', 'assigned_by' => 'Assegnato da', 'assigned_at' => 'Assegnato il', 'email_verified_at' => 'Email verificata il', 'name' => 'Nome', 'email' => 'Email', 'role' => 'Ruolo',
         'cash_confirmation' => 'Attestazione del pagamento', 'cash_amount_cents' => 'Movimento effettivo di denaro', 'original_amount_cents' => 'Importo originale', 'collected_cents' => 'Incassato', 'corrected_cents' => 'Rettificato', 'restore_reason' => 'Motivo del ripristino', 'restored_at' => 'Ripristinato il',
         'carrier_cost_cents' => 'Costo vettore', 'ea_amount_cents' => 'Quota EA-Express', 'amount_cents' => 'Importo', 'settled_cents' => 'Totale saldato', 'price_cents' => 'Tariffa',
         'previous_price_cents' => 'Tariffa precedente', 'quoted_price_cents' => 'Tariffa iniziale', 'parcel_value_cents' => 'Valore merce',

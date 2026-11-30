@@ -4,7 +4,7 @@
     <section class="surface recipient-detail-card">
         <header class="card-heading">
             <div><span class="eyebrow">DETTAGLIO DESTINATARIO</span><h1>{{ $recipient['recipient_name'] }}</h1><x-ui.status-badge :tone="$profile->active_count > 0 ? 'danger' : 'green'" :label="$profile->active_count > 0 ? 'Non affidabile' : 'Affidabile'" /></div>
-            <div class="card-actions">@if($editableIncident)<x-recipient-incidents.correction :incident="$editableIncident" :id="'person-correction-'.$profile->id" />@endif</div>
+            <div class="card-actions">@if($editableIncident)<x-recipient-incidents.correction :incident="$editableIncident" :id="'person-correction-'.$profile->slug" />@endif</div>
         </header>
         <h2 class="h5">Informazioni personali</h2>
         <dl class="operation-facts">
@@ -25,7 +25,7 @@
                     <div><dt>Cliente / negozio</dt><dd>{{ $incident->order->displayName() }}</dd></div>
                     <div><dt>Destinatario registrato</dt><dd>{{ $incident->recipient['recipient_name'] }}</dd></div>
                     <div><dt>Indirizzo registrato</dt><dd>{{ $incident->recipient['delivery_address'] }} {{ $incident->recipient['delivery_street_number'] ?? '' }} · {{ $incident->recipient['delivery_postal_code'] ?? '' }} {{ $incident->recipient['delivery_city'] }}</dd></div>
-                    <div><dt>Motivo</dt><dd>{{ $incident->reason === 'recipient_absent' ? 'Destinatario assente / mancata consegna' : ($incident->reason ?: 'Non disponibile') }}</dd></div>
+                    <div><dt>Motivo</dt><dd>{{ $incident->reason === 'recipient_cancelled' ? 'Annullamento dopo il ritiro causato dal destinatario' : ($incident->reason === 'recipient_absent' ? 'Destinatario assente / mancata consegna' : ($incident->reason ?: 'Non disponibile')) }}</dd></div>
                     <div><dt>Stato attuale ordine</dt><dd><x-ui.status-badge :status="$incident->order->status" /></dd></div>
                     @if($incident->correction_reason)<div><dt>Ultima rettifica</dt><dd>{{ $incident->correction_reason }}</dd></div>@endif
                     @if($incident->dismissed_at)<div><dt>Segnalazione rimossa il</dt><dd>{{ $incident->dismissed_at->timezone('Europe/Rome')->format('d/m/Y H:i') }}</dd></div>@endif

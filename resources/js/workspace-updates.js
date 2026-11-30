@@ -69,7 +69,7 @@ function restore(saved) {
     if (selected && !selected.hidden && !selected.hasAttribute('aria-current')) selected.click();
     const rows = new Map([...document.querySelectorAll(rowSelector)].map(node => [identity(node), node]));
     const anchor = saved.anchors.find(row => rows.has(row.key));
-    const top = anchor ? saved.y + rows.get(anchor.key).getBoundingClientRect().top - anchor.top : saved.y;
+    const top = anchor ? window.scrollY + rows.get(anchor.key).getBoundingClientRect().top - anchor.top : saved.y;
     window.scrollTo({ left: saved.x, top: Math.max(0, top), behavior: 'instant' });
 }
 
@@ -86,7 +86,7 @@ export function applyWorkspaceSnapshot(page, { form } = {}) {
     if (order && nextOrder?.dataset.liveOrder === order.dataset.liveOrder) {
         if (Number(nextOrder.dataset.orderVersion) < Number(order.dataset.orderVersion)) return;
         order.dataset.orderVersion = nextOrder.dataset.orderVersion;
-        for (const [index, selector] of ['.order-operational-summary', '.order-overview', '.order-information', '.order-focus-summary', '.shipment-progress', '.order-event-history', '.rider-assignment-card', '.order-workflow'].entries()) {
+        for (const [index, selector] of ['.order-operational-summary', '.order-overview', '.order-information', '.order-focus-summary', '.shipment-progress', '.order-event-history:not(.logistics-history)', '.logistics-history', '.rider-assignment-card:not(.order-return-card)', '.order-workflow'].entries()) {
             order.querySelector(selector)?.setAttribute('data-workspace-region', `order-${index}`);
             nextOrder.querySelector(selector)?.setAttribute('data-workspace-region', `order-${index}`);
         }

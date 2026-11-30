@@ -29,13 +29,14 @@ document.addEventListener('submit', async event => {
     feedback.classList.remove('text-danger');
     feedback.textContent = 'Aggiornamento in corso…';
     try {
-        const response = await fetch(form.action, { method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+        const response = await fetch(form.getAttribute('action'), { method: 'POST', body: data, credentials: 'same-origin', headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
         const result = await response.json().catch(() => ({}));
         if (!response.ok || response.redirected) {
             if (response.status === 422) showFieldErrors(form, result.errors);
             const message = response.status === 401 || response.status === 419 ? 'Sessione scaduta. Accedi nuovamente.' : Object.values(result.errors || {}).flat().join(' ') || result.message || 'Aggiornamento non riuscito. Riprova.';
             throw new Error(message);
         }
+        if (result.redirect) { location.assign(result.redirect); return; }
         form.removeAttribute('aria-busy');
         if (dialog) closeDialog(dialog);
         applyOrderSnapshot(result.html, { force: true, scroll });

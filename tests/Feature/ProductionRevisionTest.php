@@ -28,13 +28,14 @@ class ProductionRevisionTest extends TestCase
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rider = User::factory()->create();
         foreach ([OrderStatus::Delivered->value => $delivered, OrderStatus::Accepted->value => $active, OrderStatus::Cancelled->value => $cancelled] as $status => $count) {
-            Order::factory()->count($count)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-11-10', 'status' => $status]);
+            // Le consegne contano nel giorno in cui avvengono (pagina rider rivista il 27/11).
+            Order::factory()->count($count)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-11-10', 'status' => $status, 'delivered_at' => $status === OrderStatus::Delivered->value ? now() : null]);
         }
         Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-11-10', 'status' => OrderStatus::Rejected]);
         $response = $this->actingAs($admin)->get(route('rider-operations.show', $rider));
         $response->assertViewHas('counts', fn ($counts): bool => $counts['progress'] === $progress && $counts['valid'] === $delivered + $active && $counts['cancelled'] === $cancelled);
         if ($delivered + $active === 0) {
-            $response->assertSee('Nessuna consegna prevista');
+            $response->assertSee('Nessuna attività prevista');
         }
     }
 

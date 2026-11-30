@@ -43,8 +43,17 @@ test('EA pickers and operational pages: keyboard, validation, long content, cont
           <button type="reset">Ripristina</button></form><dialog id="modal"><label for="nested">Stato</label><select id="nested"><option>In attesa di conferma amministratore</option><option>Consegnato</option></select><button id="close-modal" type="button">Chiudi</button></dialog>
           </main><script type="module">import {attachFormPopovers} from '/resources/js/form-popovers.js'; window.cleanup=attachFormPopovers(); window.ready=true;</script></body></html>`;
         const portal = resolve('../Ea-express');
+        const correctedProfile = '/recipient-incidents/67253866-41c4-47cc-8805-b0bbd5cf5f66';
         server = createServer((request, response) => {
             const url = new URL(request.url, 'http://localhost');
+            if (request.method === 'POST' && /^\/recipient-incidents\/[0-9a-f-]{36}$/.test(url.pathname)) {
+                response.writeHead(303, { Location: correctedProfile }); response.end(); return;
+            }
+            if (url.pathname === correctedProfile) {
+                response.setHeader('Content-Type', 'text/html');
+                response.end(markup('recipient-detail-typography.html').replace(/<h1>[^<]+<\/h1>/, '<h1>Profilo rettificato</h1>'));
+                return;
+            }
             if (batchMode && request.method === 'POST' && /^\/balance\/[0-9a-f-]{36}\/payment$/.test(url.pathname)) {
                 let body = ''; request.on('data', chunk => body += chunk); request.on('end', () => {
                     response.setHeader('Content-Type', 'application/json');
@@ -171,6 +180,13 @@ test('EA pickers and operational pages: keyboard, validation, long content, cont
             const result = await send('Runtime.evaluate', { expression: `(() => { return eval(${JSON.stringify(expression)}); })()`, awaitPromise: true, returnByValue: true });
             if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
             return result.result.value;
+        };
+        const waitFor = async expression => {
+            for(let attempt=0;attempt<100;attempt++) {
+                if(await evaluate(expression)) return;
+                await new Promise(resolve=>setTimeout(resolve,30));
+            }
+            assert.fail(`Page state did not settle: ${expression}`);
         };
         const navigate = async path => {
             await evaluate('window.__eaPreviousDocument = true');
@@ -798,13 +814,6 @@ test('EA pickers and operational pages: keyboard, validation, long content, cont
             assert.ok(chatReceipts.some(receipt=>receipt.state==='delivered'&&receipt.ids.every(id=>/^[0-9a-f-]{36}$/.test(id))));
         });
         await scenario('customers pagination and recipient typography preserve compact navigation and contextual confirmations', async () => {
-            const waitFor = async expression => {
-                for(let attempt=0;attempt<100;attempt++) {
-                    if(await evaluate(expression)) return;
-                    await new Promise(resolve=>setTimeout(resolve,30));
-                }
-                assert.fail(`Page state did not settle: ${expression}`);
-            };
             for(const width of [320,390,1440]) {
                 await send('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<600});
                 await navigate('customers');
@@ -851,6 +860,13 @@ test('EA pickers and operational pages: keyboard, validation, long content, cont
                 await waitFor(`window.__recipientSubmissions===1&&!document.querySelector('#action-confirmation').open`);
                 await evaluate(`document.querySelector('dialog[id^="person-correction-"] .modal-heading [data-dialog-close]').click()`);
             }
+        });
+        await scenario('a corrected recipient stays on the canonical profile returned by the server', async () => {
+            await navigate('recipient-detail-typography.html');
+            await evaluate(`document.querySelector('[data-dialog-open^="person-correction-"]').click();`);
+            await evaluate(`const form=document.querySelector('dialog[open] form');form.elements.correction_reason.value='Rettifica verificata';form.requestSubmit(form.querySelector('[value=correct]'));`);
+            await waitFor(`location.pathname === ${JSON.stringify(correctedProfile)} && document.querySelector('main h1')?.textContent === 'Profilo rettificato'`);
+            assert.ok(await evaluate(`!!document.querySelector('[data-workspace-feedback].alert-success')`));
         });
         await scenario('forty consecutive receipts update only their regions and preserve filters page scroll and duplicate protection', async () => {
             const metric = label => evaluate(`(()=>{const metric=${JSON.stringify(label)}==='Contanti'?document.querySelector('[data-balance="available"] > strong'):document.querySelector('.finance-economic .statement-lines > div:first-child dd');return Math.round(Number(metric.textContent.replace(/[^0-9,-]/g,'').replace(',','.'))*100);})()`);
@@ -1433,12 +1449,16 @@ test('EA pickers and operational pages: keyboard, validation, long content, cont
                 assert.ok(await evaluate(`document.querySelector('.order-workflow').textContent.includes(${JSON.stringify(label)})`));
                 assert.ok(await evaluate(`document.querySelector('.shipment-progress').textContent.length>20`));
             }
+            // Il Rider non annulla: la prima nota disponibile è quella della segnalazione, dopo la partenza per il ritiro.
+            const acceptedPage=readFileSync(join(temporary,'ajax-order.html'));
+            writeFileSync(join(temporary,'ajax-order.html'),JSON.parse(readFileSync(join(temporary,'ajax-rider_arriving.json'))).html);
             await navigate('ajax-order.html'); failNextAction=true;
             await evaluate(`const note=document.querySelector('[name="note"]');note.value='Mantieni questa nota';document.querySelector('#next-action').scrollIntoView();window.__documentMarker='unchanged';document.querySelector('#next-action .workflow-primary-actions > .action-confirm, #next-action .rider-assignment-controls > .action-confirm').click();`);
             for(let i=0;i<100;i++){if(await evaluate(`document.querySelector('[data-order-feedback]')?.textContent.includes('conservati')`))break;await new Promise(resolve=>setTimeout(resolve,20));}
             assert.equal(await evaluate(`document.querySelector('[name="note"]').value`),'Mantieni questa nota');
             assert.equal(await evaluate(`document.querySelector('#next-action .workflow-primary-actions > .action-confirm, #next-action .rider-assignment-controls > .action-confirm').disabled`),false);
             assert.equal(await evaluate('window.__documentMarker'),'unchanged');
+            writeFileSync(join(temporary,'ajax-order.html'),acceptedPage);
         });
 
         await scenario('timeline keeps the latest backend state when events arrive during a pending refresh', async () => {

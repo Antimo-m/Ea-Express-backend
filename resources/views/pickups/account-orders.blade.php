@@ -7,17 +7,18 @@
         <div class="pickup-day-orders">
         @forelse($orders as $order)
             <article class="surface pickup-order-card" data-operational-order="{{ $order->slug }}" data-order-state="{{ $order->status->value }}" aria-labelledby="pickup-order-{{ $order->slug }}">
-                <header><h3 class="h6 mb-0 text-break" id="pickup-order-{{ $order->slug }}">{{ $order->displayName() }}</h3><x-ui.status-badge :status="$order->status" /><label class="form-check"><input class="form-check-input" type="checkbox" name="ids[]" value="{{ $order->slug }}" aria-label="Etichetta per {{ $order->recipient_name }}" checked><span class="form-check-label">Etichetta</span></label></header>
+                <header><h3 class="h6 mb-0 text-break" id="pickup-order-{{ $order->slug }}">{{ $order->displayName() }}</h3><x-ui.status-badge :status="$order->status" />@unless($order->recipientIsMasked())<label class="form-check"><input class="form-check-input" type="checkbox" name="ids[]" value="{{ $order->slug }}" aria-label="Etichetta per {{ $order->recipient_name }}" checked><span class="form-check-label">Etichetta</span></label>@endunless</header>
                 <p class="shipment-card-reference pickup-order-reference">{{ $order->reference }}</p>
                 <dl>
                     <div><dt>Data / fascia di ritiro</dt><dd class="pickup-order-time">{{ $order->pickup_date->format('d/m/Y') }} · {{ substr($order->pickup_from, 0, 5) }}–{{ substr($order->pickup_to, 0, 5) }}</dd></div>
-                    <div><dt>Rider assegnato</dt><dd>{{ $order->rider?->name ?: 'In attesa di assegnazione' }}</dd></div>
+                    @if($order->usesLogistics())<div><dt>Rider di ritiro</dt><dd><x-orders.rider-name :rider="$order->pickupRider" /></dd></div><div><dt>Rider di spedizione</dt><dd><x-orders.rider-name :rider="$order->deliveryRider" /></dd></div>@else<div><dt>Rider assegnato</dt><dd>{{ $order->rider?->name ?: 'In attesa di assegnazione' }}</dd></div>@endif
                     <div class="pickup-party"><dt>Mittente</dt><dd><dl class="key-values">
                         <div><dt>Mittente</dt><dd>{{ $order->displayName() }}</dd></div>
                         <div><dt>Indirizzo</dt><dd>{{ trim($order->pickup_address.' '.$order->pickup_street_number) }}</dd></div>
                         @if($order->pickup_city)<div><dt>Comune</dt><dd>{{ $order->pickup_city }}</dd></div>@endif
                         @if($order->pickup_postal_code)<div><dt>CAP</dt><dd>{{ $order->pickup_postal_code }}</dd></div>@endif
                     </dl></dd></div>
+                    @if($order->recipientIsMasked())<div class="pickup-party"><dt>Destinazione</dt><dd><x-orders.warehouse-badge /></dd></div>@else
                     <div class="pickup-party"><dt>Destinatario</dt><dd><dl class="key-values">
                         <div><dt>Destinatario</dt><dd><x-orders.recipient-indicator :name="$order->recipient_name" :risk="$recipientRisks[$order->id] ?? null" /></dd></div>
                         <div><dt>Indirizzo</dt><dd>{{ trim($order->delivery_address.' '.$order->delivery_street_number) }}</dd></div>
@@ -25,8 +26,9 @@
                         @if($order->delivery_city)<div><dt>Comune</dt><dd>{{ $order->delivery_city }}</dd></div>@endif
                         @if($order->delivery_postal_code)<div><dt>CAP</dt><dd>{{ $order->delivery_postal_code }}</dd></div>@endif
                     </dl></dd></div>
+                    @endif
                 </dl>
-                <footer><span>{{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span><a class="btn btn-outline-secondary" href="{{ route('orders.show', $order) }}" aria-label="Apri richiesta per {{ $order->recipient_name }}">Apri dettaglio <x-ui.icon name="arrow-up-right" /></a></footer>
+                <footer><span>{{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span>@if(! $order->recipientIsMasked() || $order->rider_id === auth()->id())<a class="btn btn-outline-secondary" href="{{ route('orders.show', $order) }}" aria-label="Apri richiesta per {{ $order->recipientIsMasked() ? $order->displayName() : $order->recipient_name }}">Apri dettaglio <x-ui.icon name="arrow-up-right" /></a>@else<span class="pickup-order-closed">Il tuo ritiro è concluso</span>@endif</footer>
             </article>
         @empty<p>Nessun ordine in questa pagina.</p>@endforelse
         </div>

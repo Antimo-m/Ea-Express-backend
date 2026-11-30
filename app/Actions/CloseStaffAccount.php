@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
 use App\Support\AccountSessionRevocation;
+use App\Support\RiderWorkload;
 use App\Support\SecurityEvent;
 use App\UserRole;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,10 +37,11 @@ class CloseStaffAccount
             if (! $allowed) {
                 throw new AuthorizationException;
             }
-            if (Order::query()->where('rider_id', $locked->id)->whereNotIn('status', OrderStatus::closed())->exists()) {
-                throw ValidationException::withMessages(['account' => $self
-                    ? 'Hai spedizioni ancora aperte assegnate a te: completale o riassegnale prima di eliminare l’account.'
-                    : 'Il rider ha spedizioni ancora aperte: completale o riassegnale prima di eliminare l’account.'])->errorBag($self ? 'accountClosure' : 'default');
+            if ($self && (Order::query()->where('rider_id', $locked->id)->whereNotIn('status', OrderStatus::closed())->exists() || app(RiderWorkload::class)->exists($locked->id))) {
+                throw ValidationException::withMessages(['account' => 'Hai spedizioni ancora aperte assegnate a te: completale o riassegnale prima di eliminare l’account.'])->errorBag('accountClosure');
+            }
+            if (! $self) {
+                app(ReleaseRiderAssignments::class)->handle($actor, $locked);
             }
             $before = ['role' => $locked->role->value, 'is_active' => $locked->is_active, 'closed' => false];
             $this->sessions->revoke($locked);

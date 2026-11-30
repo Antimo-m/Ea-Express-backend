@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Custody;
 use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
@@ -61,6 +62,11 @@ class CreateOrder
             $order->tracking_token = Str::random(64);
             $order->created_by = $creator->id;
             $order->status = OrderStatus::Received;
+            // Il flusso si decide una sola volta, alla creazione: gli ordini precedenti all'attivazione non cambiano.
+            if (config('logistics.split_flow')) {
+                $order->logistics_version = Order::LogisticsVersion;
+                $order->custody = Custody::Sender;
+            }
             if ($creator->role === UserRole::Customer) {
                 $order->customer_id = $creator->id;
                 $order->store_name = $data['store_name'] ?? $creator->name;

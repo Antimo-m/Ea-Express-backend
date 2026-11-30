@@ -13,6 +13,7 @@ use App\OrderStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 class RiderOperations
 {
@@ -25,9 +26,42 @@ class RiderOperations
 
     public function dailyWorkload(Carbon $date, int $riderId, ?string $zone = null, ?Carbon $end = null): Builder
     {
-        return $this->assignedQuery(null, $zone)->where('pickup_date', '>=', $date->toDateString())->where('pickup_date', '<', ($end ?? $date)->copy()->addDay()->toDateString())
-            ->where(fn ($orders) => $orders->where(fn ($current) => $current->where('rider_id', $riderId)->where('status', '!=', OrderStatus::Delivered))
-                ->orWhere(fn ($delivered) => $this->attributedToRider($delivered->where('status', OrderStatus::Delivered), $riderId)));
+        $start = $date->copy()->startOfDay();
+        $finish = ($end ?? $date)->copy()->endOfDay();
+        $includesToday = now('Europe/Rome')->betweenIncluded($start, $finish);
+        $deliveredAt = 'COALESCE(('.self::deliveryEventColumn('created_at').'), orders.delivered_at)';
+
+        return $this->assignedQuery(null, $zone)->where(function (Builder $orders) use ($start, $finish, $includesToday, $riderId, $deliveredAt): void {
+            $orders->where(function (Builder $current) use ($start, $finish, $includesToday, $riderId): void {
+                $this->responsible($current, $riderId)->where('status', '!=', OrderStatus::Delivered)
+                    ->where('pickup_date', '<', $finish->copy()->addDay()->toDateString())
+                    ->where(function (Builder $scheduled) use ($start, $includesToday): void {
+                        $scheduled->where('pickup_date', '>=', $start->toDateString());
+                        if ($includesToday) {
+                            $scheduled->orWhereNotIn('status', OrderStatus::closed());
+                        }
+                    });
+            })->orWhere(function (Builder $delivered) use ($start, $finish, $riderId, $deliveredAt): void {
+                $this->attributedToRider($delivered->where('status', OrderStatus::Delivered), $riderId)
+                    ->whereRaw($deliveredAt.' BETWEEN ? AND ?', [$start->copy()->utc(), $finish->copy()->utc()]);
+            });
+        });
+    }
+
+    /**
+     * Chi è responsabile adesso: il Rider che opera oppure, finché il pacco attende in magazzino o di essere passato,
+     * il Rider di spedizione incaricato. Un ordine ha sempre un solo responsabile, quindi si conta una volta sola.
+     */
+    public function responsible(Builder $query, int $riderId): Builder
+    {
+        return $query->where(fn ($orders) => $orders->where('orders.rider_id', $riderId)
+            ->orWhere(fn ($waiting) => $waiting->whereNull('orders.rider_id')->where('orders.delivery_rider_id', $riderId)));
+    }
+
+    /** @param Builder<Order> $query */
+    public function unassigned(Builder $query): Builder
+    {
+        return $query->whereNull('orders.rider_id')->whereNull('orders.delivery_rider_id');
     }
 
     /**
@@ -73,6 +107,34 @@ class RiderOperations
         $counts['issues'] = (int) ($statuses[OrderStatus::DeliveryIssue->value] ?? 0) + (int) ($statuses[OrderStatus::DeliveryAttempted->value] ?? 0);
         $counts['valid'] = $counts['total'] - $counts['closed'];
         $counts['cancelled'] = (int) ($statuses[OrderStatus::Cancelled->value] ?? 0);
+        $counts['progress'] = $counts['valid'] ? (int) round($counts['completed'] / $counts['valid'] * 100) : 0;
+
+        return $counts;
+    }
+
+    /**
+     * Una fase termina al primo deposito/passaggio del Rider o alla consegna finale. Il rientro dopo una
+     * consegna fallita non completa un ritiro. Deposito e successiva consegna sono due incarichi distinti;
+     * una consegna diretta senza passaggi intermedi resta un solo incarico.
+     *
+     * @return array<string, int>
+     */
+    public function activityCounts(Builder $workload, int $riderId, ReportingPeriod $period, ?string $zone = null): array
+    {
+        $handoffs = DB::table('logistics_events')->where(fn ($events) => $events
+            ->where(fn ($deposits) => $deposits->where('type', 'deposited')->where('rider_id', $riderId))
+            ->orWhere(fn ($transfers) => $transfers->where('type', 'transferred')->where('previous_rider_id', $riderId)))
+            ->when($zone, fn ($events) => $events->whereIn('order_id', $this->assignedQuery(null, $zone)->select('orders.id')))
+            ->selectRaw('order_id, MIN(created_at) AS completed_at')->groupBy('order_id');
+        $completedPickups = DB::query()->fromSub($handoffs, 'handoffs')
+            ->where('completed_at', '>=', $period->start->copy()->utc())
+            ->where('completed_at', '<', $period->end->copy()->addDay()->startOfDay()->utc())->count();
+        $counts = $this->dailyCounts($workload);
+        $counts['deliveries'] = $counts['completed'];
+        $counts['handoffs'] = $completedPickups;
+        $counts['completed'] += $completedPickups;
+        $counts['total'] += $completedPickups;
+        $counts['valid'] += $completedPickups;
         $counts['progress'] = $counts['valid'] ? (int) round($counts['completed'] / $counts['valid'] * 100) : 0;
 
         return $counts;
@@ -131,7 +193,7 @@ class RiderOperations
     public function receiptsToConfirm(int $riderId): Builder
     {
         return $this->attributedToRider(Order::query()->where('status', OrderStatus::Delivered), $riderId)
-            ->whereNull('paid_at')->whereNull('receipt_voided_at')->whereNotNull('price_cents');
+            ->whereNull('paid_at')->whereNull('receipt_voided_at')->where('price_cents', '>', 0);
     }
 
     public function query(Carbon $date, ?int $riderId = null, ?string $zone = null, ?Carbon $end = null): Builder
@@ -147,7 +209,7 @@ class RiderOperations
     private function assignedConstraints(Builder $query, ?int $riderId, ?string $zone): Builder
     {
         return $query
-            ->when($riderId, fn ($query) => $query->where(fn ($assignment) => $assignment->where('rider_id', $riderId)->orWhereHas('events', fn ($events) => $events->where('rider_id', $riderId))->orWhereIn('id', EconomicAudit::where('entity_type', 'orders')->where('action', 'rider.assigned')->where(fn ($audit) => $audit->where('before->rider_id', $riderId)->orWhere('after->rider_id', $riderId))->select('entity_id'))))
+            ->when($riderId, fn ($query) => $query->where(fn ($assignment) => $assignment->where('rider_id', $riderId)->orWhere('pickup_rider_id', $riderId)->orWhere('delivery_rider_id', $riderId)->orWhereHas('events', fn ($events) => $events->where('rider_id', $riderId))->orWhereIn('id', EconomicAudit::where('entity_type', 'orders')->where('action', 'rider.assigned')->where(fn ($audit) => $audit->where('before->rider_id', $riderId)->orWhere('after->rider_id', $riderId))->select('entity_id'))))
             ->when($zone, fn ($query) => $query->where(fn ($zones) => $zones->whereHas('events', fn ($events) => $events->whereNull('delay_action')->where('status', OrderStatus::Delivered)->where('operational_zone', $zone))->orWhere(fn ($current) => $current->whereDoesntHave('events', fn ($events) => $events->whereNull('delay_action')->where('status', OrderStatus::Delivered)->whereNotNull('operational_zone'))->whereRaw("COALESCE(NULLIF(TRIM(delivery_zone), ''), NULLIF(TRIM(delivery_city), ''), 'Zona non specificata') = ?", [$zone]))));
     }
 
@@ -187,7 +249,8 @@ class RiderOperations
 
     private function metadata(Builder $query): \Illuminate\Database\Query\Builder
     {
-        return $query->toBase()->select(['orders.id', 'orders.rider_id', 'orders.status', 'orders.delivery_zone', 'orders.delivery_city', 'orders.price_cents'])
+        return $query->toBase()->select(['orders.id', 'orders.status', 'orders.delivery_zone', 'orders.delivery_city', 'orders.price_cents'])
+            ->selectRaw('COALESCE(orders.rider_id, orders.delivery_rider_id) AS rider_id')
             ->selectRaw('(SELECT SUM('.ReceiptLedger::CashExpression.') FROM payment_entries WHERE payment_entries.order_id = orders.id) AS cash_cents')
             ->selectRaw('(SELECT SUM(COALESCE(ea_amount_cents, amount_cents)) FROM payment_entries WHERE payment_entries.order_id = orders.id) AS retained_cents')
             ->selectRaw('('.self::deliveryEventColumn('operational_zone').') AS recorded_zone');

@@ -36,7 +36,7 @@ class RiderDailyDashboardTest extends TestCase
         $entry->save();
     }
 
-    public function test_default_day_uses_operational_timezone_and_never_includes_yesterday(): void
+    public function test_default_day_uses_operational_timezone_and_includes_unfinished_backlog(): void
     {
         $this->travelTo(Carbon::parse('2026-10-08 00:15', 'Europe/Rome'));
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -47,8 +47,8 @@ class RiderDailyDashboardTest extends TestCase
 
         $this->actingAs($admin)->get('/rider-operations/'.$rider->slug)->assertOk()
             ->assertViewHas('period', fn ($period) => $period->start->toDateString() === '2026-10-08')
-            ->assertViewHas('orders', fn ($orders) => $orders->pluck('slug')->all() === [$today->slug])
-            ->assertSee('Negozio di oggi')->assertDontSee('Negozio di ieri')->assertDontSee('Cronologia da non mostrare');
+            ->assertViewHas('orders', fn ($orders) => $orders->pluck('slug')->all() === [$yesterday->slug, $today->slug])
+            ->assertSee('Negozio di oggi')->assertSee('Negozio di ieri')->assertDontSee('Cronologia da non mostrare');
         $this->get('/rider-operations/'.$rider->slug.'?date=2026-10-07')->assertSee('Negozio di ieri')->assertDontSee('Negozio di oggi')->assertDontSee('Cronologia da non mostrare');
     }
 
@@ -58,7 +58,7 @@ class RiderDailyDashboardTest extends TestCase
         $rider = User::factory()->create();
         Order::factory()->count(22)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Accepted]);
         Order::factory()->count(3)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::OutForDelivery]);
-        $completed = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered]);
+        $completed = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered, 'delivered_at' => now()]);
         Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::DeliveryIssue]);
 
         $this->actingAs($admin)->get('/rider-operations/'.$rider->slug.'?state=todo&page=2')->assertOk()
@@ -81,19 +81,19 @@ class RiderDailyDashboardTest extends TestCase
         $this->get('/rider-operations/'.$current->slug)->assertViewHas('counts', fn ($counts) => $counts['total'] === 1);
     }
 
-    public function test_attention_filter_only_includes_open_problems_from_selected_day(): void
+    public function test_attention_filter_includes_unresolved_problems_from_previous_days(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rider = User::factory()->create();
         $issue = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::DeliveryIssue]);
-        Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered]);
-        Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-07', 'status' => OrderStatus::DeliveryIssue]);
+        Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered, 'delivered_at' => now()]);
+        $backlog = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-07', 'status' => OrderStatus::DeliveryIssue]);
 
-        $this->actingAs($admin)->get('/rider-operations/'.$rider->slug.'?state=issues')->assertViewHas('counts', fn ($counts) => $counts['issues'] === 1)
-            ->assertViewHas('orders', fn ($orders) => $orders->pluck('slug')->all() === [$issue->slug])->assertSee('Problema nella consegna');
+        $this->actingAs($admin)->get('/rider-operations/'.$rider->slug.'?state=issues')->assertViewHas('counts', fn ($counts) => $counts['issues'] === 2)
+            ->assertViewHas('orders', fn ($orders) => $orders->pluck('slug')->all() === [$backlog->slug, $issue->slug])->assertSee('Problema nella consegna');
     }
 
-    public function test_official_reschedule_moves_the_delivery_card_and_later_completion_keeps_scheduled_day(): void
+    public function test_official_reschedule_moves_the_open_card_and_completion_uses_the_actual_day(): void
     {
         $this->travelTo(Carbon::parse('2026-10-08 08:00', 'Europe/Rome'));
         $admin = User::factory()->create(['role' => UserRole::Admin]);
@@ -103,8 +103,8 @@ class RiderDailyDashboardTest extends TestCase
         $this->actingAs($admin)->patchJson('/orders/'.$order->slug.'/pickup-schedule', ['pickup_date' => '2026-10-09', 'pickup_from' => '10:00', 'pickup_to' => '12:00', 'reason' => 'Nuovo appuntamento concordato', 'version' => 1])->assertOk();
         $this->get('/rider-operations/'.$rider->slug)->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
         $order->refresh()->forceFill(['status' => OrderStatus::Delivered, 'delivered_at' => Carbon::parse('2026-10-10 11:00', 'Europe/Rome')->utc()])->save();
-        $this->get('/rider-operations/'.$rider->slug.'?date=2026-10-09')->assertViewHas('counts', fn ($counts) => $counts['total'] === 1 && $counts['completed'] === 1);
-        $this->get('/rider-operations/'.$rider->slug.'?date=2026-10-10')->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
+        $this->get('/rider-operations/'.$rider->slug.'?date=2026-10-09')->assertViewHas('counts', fn ($counts) => $counts['total'] === 0);
+        $this->get('/rider-operations/'.$rider->slug.'?date=2026-10-10')->assertViewHas('counts', fn ($counts) => $counts['total'] === 1 && $counts['completed'] === 1);
     }
 
     public function test_accounting_uses_posting_day_and_keeps_recognition_cash_and_open_positions_separate(): void
@@ -112,7 +112,7 @@ class RiderDailyDashboardTest extends TestCase
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rider = User::factory()->create();
         $delivered = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-07', 'status' => OrderStatus::Delivered, 'price_cents' => 1000, 'paid_at' => now()]);
-        $unpaid = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered, 'price_cents' => 800]);
+        $unpaid = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-10-08', 'status' => OrderStatus::Delivered, 'delivered_at' => now(), 'price_cents' => 800]);
         $this->entry($delivered, $admin, 1000, '2026-10-08 00:05');
         $this->entry($delivered, $admin, -400, '2026-10-08 10:00', 'reversal', 0);
         $this->entry($delivered, $admin, 0, '2026-10-08 10:01', 'refund', -100);
@@ -135,15 +135,15 @@ class RiderDailyDashboardTest extends TestCase
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $deliveryRider = User::factory()->create();
         $laterRider = User::factory()->create();
-        $order = Order::factory()->create(['rider_id' => $laterRider->id, 'pickup_date' => '2026-10-07', 'status' => OrderStatus::Delivered]);
+        $order = Order::factory()->create(['rider_id' => $laterRider->id, 'pickup_date' => '2026-10-07', 'status' => OrderStatus::Delivered, 'delivered_at' => now()]);
         $order->events()->create(['user_id' => $admin->id, 'rider_id' => $deliveryRider->id, 'status' => OrderStatus::Delivered]);
         $this->entry($order, $admin, 500, '2026-10-08 09:00');
 
         $this->actingAs($admin)->get('/rider-operations/'.$deliveryRider->slug)->assertViewHas('accounting', fn ($data) => $data['gross'] === 500);
         $this->get('/rider-operations/'.$laterRider->slug)->assertViewHas('accounting', fn ($data) => $data['gross'] === 0);
         $this->get('/rider-operations/'.$admin->slug)->assertViewHas('accounting', fn ($data) => $data['gross'] === 0);
-        $this->get('/rider-operations/'.$deliveryRider->slug.'?date=2026-10-07')->assertViewHas('counts', fn ($counts) => $counts['completed'] === 1);
-        $this->get('/rider-operations/'.$laterRider->slug.'?date=2026-10-07')->assertViewHas('counts', fn ($counts) => $counts['completed'] === 0);
+        $this->get('/rider-operations/'.$deliveryRider->slug.'?date=2026-10-08')->assertViewHas('counts', fn ($counts) => $counts['completed'] === 1);
+        $this->get('/rider-operations/'.$laterRider->slug.'?date=2026-10-08')->assertViewHas('counts', fn ($counts) => $counts['completed'] === 0);
     }
 
     public function test_daily_dashboard_remains_admin_only_and_public_references_are_slugs(): void

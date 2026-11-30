@@ -9,6 +9,7 @@ use App\Support\PublicReferences;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class OrderLabelController extends Controller
@@ -22,6 +23,7 @@ class OrderLabelController extends Controller
                 ->where('created_at', '>=', $start->copy()->utc())->where('created_at', '<', $start->copy()->addDay()->utc())
                 ->orderBy('created_at')->orderBy('id')->limit(1001)->get();
             abort_if($orders->count() > 1000 || $orders->sum('parcel_count') > 1000, 422, 'Il documento supera 1000 etichette. Restringi i filtri.');
+            $orders = $this->printable($request, $orders);
             if ($orders->isEmpty()) {
                 return $this->empty($request);
             }
@@ -50,6 +52,8 @@ class OrderLabelController extends Controller
                 ->orderBy('created_at')->orderBy('id')->limit(1001)->get();
             abort_if($orders->count() > 1000 || $orders->sum('parcel_count') > 1000, 422, 'Il documento supera 1000 etichette. Restringi i filtri.');
 
+            $orders = $this->printable($request, $orders);
+
             return $orders->isEmpty() ? $this->empty($request) : view('orders.labels', compact('orders'));
         }
         if ($request->input('scope') === 'pickup') {
@@ -63,6 +67,8 @@ class OrderLabelController extends Controller
                 ->where('parcel_count', '>', 0)->reorder()->orderBy('pickup_from')->orderBy('id')->limit(1001)->get();
             abort_if($orders->count() > 1000 || $orders->sum('parcel_count') > 1000, 422, 'Il documento supera 1000 etichette. Restringi i filtri.');
 
+            $orders = $this->printable($request, $orders);
+
             return $orders->isEmpty() ? $this->empty($request) : view('orders.labels', compact('orders'));
         }
         if ($request->filled('scope')) {
@@ -70,6 +76,7 @@ class OrderLabelController extends Controller
             $orders = app(OrderSelection::class)->query($request, 'orders.in-progress', $request->input('scope') === 'filtered')->where('parcel_count', '>', 0)->orderBy('pickup_date')->orderBy('id')->limit(1001)->get();
             abort_if($orders->count() > 1000 || $orders->sum('parcel_count') > 1000, 422, 'Il documento supera 1000 etichette. Restringi i filtri.');
 
+            $orders = $this->printable($request, $orders);
             if ($orders->isEmpty()) {
                 return $this->empty($request);
             }
@@ -81,10 +88,21 @@ class OrderLabelController extends Controller
         }
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['required', 'uuid', 'distinct']]);
         $orders = Order::visibleTo($request->user())->where('parcel_count', '>', 0)->whereIn('slug', $data['ids'])->orderBy('pickup_date')->orderBy('id')->get();
-        abort_unless($orders->count() === count($data['ids']), 404);
+        abort_unless($this->printable($request, $orders)->count() === count($data['ids']), 404);
         abort_if($orders->sum('parcel_count') > 500, 422, 'Stampa al massimo 500 colli per documento.');
 
         return view('orders.labels', compact('orders'));
+    }
+
+    /**
+     * L'etichetta riporta destinatario e indirizzo: il Rider incaricato del solo ritiro non la può stampare.
+     *
+     * @param  Collection<int, Order>  $orders
+     * @return Collection<int, Order>
+     */
+    private function printable(Request $request, Collection $orders): Collection
+    {
+        return $orders->filter(fn (Order $order): bool => $order->recipientVisibleTo($request->user()))->values();
     }
 
     private function empty(Request $request): RedirectResponse

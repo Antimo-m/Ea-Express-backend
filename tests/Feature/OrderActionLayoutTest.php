@@ -36,7 +36,7 @@ class OrderActionLayoutTest extends TestCase
         $this->assertSame('workflow-problem-'.$order->slug, $problem->getAttribute('data-dialog-open'));
         $this->assertSame(1, $xpath->query('//form[@id="primary-transition-'.$order->slug.'"]//input[@name="status" and @value="picked_up"]')->length);
         $dialog = '//dialog[@id="workflow-problem-'.$order->slug.'"]';
-        $this->assertSame(1, $xpath->query($dialog.'//form[input[@name="status" and @value="cancelled"]]/input[@name="version"]')->length);
+        $this->assertSame(0, $xpath->query('//input[@name="status" and @value="cancelled"]')->length, 'Il Rider non vede nessuna azione di annullamento.');
         $this->assertSame(1, $xpath->query($dialog.'//form[input[@name="status" and @value="delivery_issue"]]')->length);
         $this->assertSame(0, $xpath->query('//details[contains(@class,"workflow-alternatives")]')->length);
         $this->assertSame(0, $xpath->query('//form//form')->length);

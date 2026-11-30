@@ -12,7 +12,8 @@ import { isUnchangedEmptyState } from './empty-scene';
 const regions = createRefreshQueue(async () => {
   if (document.querySelector('.order-archive, [data-pickup-agenda]')) return;
   if (!document.querySelector('[data-live-region]')) return;
-  const response = await fetch(location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }, credentials: 'same-origin' });
+  const forecast = document.querySelector('[data-live-forecast-url]');
+  const response = await fetch(forecast?.dataset.liveForecastUrl || location.href, { headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html' }, credentials: 'same-origin' });
   if (!response.ok || response.redirected) return;
   const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
   for (const region of document.querySelectorAll('[data-live-region]')) {
@@ -64,7 +65,7 @@ window.addEventListener('ea:workspace-polled', () => { if (!realtimeConnected) r
 window.addEventListener('ea:workspace-updated', event => { if (event.detail?.kind !== 'workspace-mutation') regions.refresh(); });
 export async function staffRequest(path, { method = 'GET', data } = {}) {
   const response = await fetch(path, { method, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content }, ...(data ? { body: JSON.stringify(data) } : {}) });
-  if (!response.ok) { const error = new Error(response.status === 401 || response.status === 419 ? 'Sessione scaduta. Accedi nuovamente.' : 'Aggiornamento non disponibile. Riprova.'); error.status = response.status; throw error; }
+  if (!response.ok) { const conflict = response.status === 409 ? (await response.json().catch(() => ({}))).message : null; const error = new Error(response.status === 401 || response.status === 419 ? 'Sessione scaduta. Accedi nuovamente.' : conflict || 'Aggiornamento non disponibile. Riprova.'); error.status = response.status; throw error; }
   return response.json();
 }
 if (document.body.dataset.notificationsUrl) {
@@ -106,7 +107,8 @@ if (chat) {
         article.append(header, body, receipt); list.append(article);
       });
       list.scrollTop = atEnd ? list.scrollHeight : oldScroll;
-      if (form) cleanup = observeMessageReceipts(list, result.data, (ids, state) => staffRequest(`${messagesUrl.pathname}/read`, { method: 'PATCH', data: { ids, state } }), 'team', error => { feedback.textContent = error.message; });
+      // Le conferme di lettura restano anche a conversazione chiusa, quando non c'è più il modulo di risposta.
+      if (chat.hasAttribute('data-receipts')) cleanup = observeMessageReceipts(list, result.data, (ids, state) => staffRequest(`${messagesUrl.pathname}/read`, { method: 'PATCH', data: { ids, state } }), 'team', error => { feedback.textContent = error.message; });
       if (feedback.getAttribute('role') === 'alert') { feedback.textContent = ''; feedback.setAttribute('role', 'status'); }
     } catch (error) { cancelToast(feedback); feedback.hidden = false; feedback.textContent = error.message; feedback.setAttribute('role', 'alert'); }
     finally { loading = false; list.removeAttribute('aria-busy'); if (again) { again = false; refresh(); } }
@@ -115,6 +117,8 @@ if (chat) {
   window.addEventListener('ea:workspace-updated', event => {
     if (!event.detail.order_slug || event.detail.order_slug === chat.dataset.liveChat) refresh();
   });
+  // Senza collegamento in tempo reale la chat segue il controllo periodico delle notifiche, come il resto della pagina.
+  window.addEventListener('ea:workspace-polled', () => { if (!realtimeConnected) refresh(); });
   let submissionKey, submittedBody;
   form?.addEventListener('submit', async event => {
     event.preventDefault(); const button = form.querySelector('button'); if (button.disabled) return;

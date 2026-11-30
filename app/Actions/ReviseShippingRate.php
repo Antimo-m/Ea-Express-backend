@@ -36,12 +36,20 @@ class ReviseShippingRate
             } elseif (array_key_exists('postal_code', $data)) {
                 $data['postal_codes'] = ! empty($data['postal_code']) ? [$data['postal_code']] : [];
             }
+            // «Fuori regione» è una sola tariffa, senza comune: vale per ogni destinazione fuori dalla Campania.
+            $general = $rate ? (bool) $rate->is_default : ($data['shipping_type'] ?? 'regional') === 'external';
+            if (! $rate && $general && ShippingRate::where('is_default', true)->whereNull('archived_at')->whereDoesntHave('successor')->exists()) {
+                throw ValidationException::withMessages(['shipping_type' => 'La tariffa «Fuori regione» esiste già: modifica quella esistente.']);
+            }
+            if (blank($data['city'] ?? null)) {
+                unset($data['city']);
+            }
             $territoryChanged = ! $rate || ($data['city'] ?? $rate->city) !== $rate->city
                 || (array_key_exists('postal_code', $data) && $data['postal_code'] !== $rate->postal_code)
                 || (array_key_exists('postal_codes', $data) && $data['postal_codes'] !== $rate->postal_codes);
             $data = [...($rate?->only($rate->getFillable()) ?? []), ...$data];
             $data['source_reference'] ??= 'Inserimento dal gestionale';
-            $data['is_default'] = $rate?->is_default ?? false;
+            $data['is_default'] = $general;
             $data['shipping_type'] = $data['is_default'] ? 'external' : ($data['shipping_type'] ?? 'regional');
             if ($data['is_default']) {
                 $data['city'] = 'Fuori regione';

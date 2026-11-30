@@ -8,8 +8,8 @@ async function setup() {
   const controls = new Map();
   const attributes = new Map();
   const confirm = {
-    disabled: false, dataset: {}, classList: {toggle() {}, add() {}},
-    replaceChildren() {}, append() {}, setAttribute() {}, removeAttribute() {},
+    disabled: false, dataset: {}, classes: {}, children: [], classList: {toggle(name, on) { confirm.classes[name] = on; }, add() {}},
+    replaceChildren() { confirm.children = []; }, append(...nodes) { confirm.children.push(...nodes); }, setAttribute() {}, removeAttribute() {},
     parentElement: {prepend() {}, append() {}},
     addEventListener: (_, callback) => { confirm.click = callback; },
   };
@@ -28,7 +28,7 @@ async function setup() {
   const source = (await readFile(new URL('../../resources/js/confirmations.js', import.meta.url), 'utf8'))
     .replace(/^import .*;\n/gm, '').replace('export function', 'function');
   const context = {
-    document: { createElement: () => ({setAttribute() {}}), querySelector: () => dialog, addEventListener: (name, callback) => listeners.set(name, callback) },
+    document: { createElement: tag => ({tag, setAttribute() {}}), querySelector: () => dialog, addEventListener: (name, callback) => listeners.set(name, callback) },
     window: { addEventListener() {} },
     openDialog: () => { dialog.open = true; },
     closeDialog: () => { dialog.open = false; },
@@ -114,4 +114,17 @@ test('Ordinary edits do not require destructive confirmation', async () => {
   app.submit(event);
   assert.equal(event.prevented, false);
   assert.equal(app.dialog.open, false);
+});
+
+test('An ordinary confirmation shows only the centred icon, a destructive one keeps its text', async () => {
+  const app = await setup();
+  app.context.confirmAction({ name: 'Angelo', action: 'Registra la presa in carico', onConfirm() {} });
+  assert.deepEqual(app.confirm.children.map(node => node.tag), ['i']);
+  assert.equal(app.confirm.classes['action-with-text'], false);
+  assert.equal(app.confirm.title, 'Registra la presa in carico');
+
+  app.context.confirmAction({ name: 'Ordine', action: 'Annulla ordine', onConfirm() {} });
+  assert.deepEqual(app.confirm.children.map(node => node.tag), ['i', 'span']);
+  assert.equal(app.confirm.children[1].textContent, 'Annulla ordine');
+  assert.equal(app.confirm.classes['action-with-text'], true);
 });

@@ -6,9 +6,11 @@ use App\Models\User;
 use App\OrderStatus;
 use App\Support\AccessGuard;
 use App\Support\DeliveryDeadline;
+use App\Support\RecipientPrivacy;
 use App\Support\ReportingPeriod;
 use App\Support\RiderActivity;
 use App\Support\RiderOperations;
+use App\Support\RiderTasks;
 use App\UserRole;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,15 +60,15 @@ class RiderOperationsController extends Controller
         $riderId = $request->filled('rider') ? User::where('slug', $request->input('rider'))->value('id') : null;
         $query = $operations->query($date, $riderId, $request->input('zone'), $period->end);
         if ($riderId) {
-            $query->where('rider_id', $riderId);
+            $operations->responsible($query, $riderId);
         }
         if ($request->boolean('unassigned')) {
-            $query->whereNull('rider_id');
+            $operations->unassigned($query);
         }
         if ($request->input('filter') === 'open') {
             $query->whereNotIn('status', OrderStatus::closed());
         }
-        $orders = $query->withDisplayIdentity()->with(['rider', 'scheduleEvents', 'deliveryEvent', 'events' => fn ($events) => $events->whereNull('delay_action')->orderBy('id')])->orderBy('pickup_date')->orderBy('pickup_from')->orderBy('id')->paginate(20)->withQueryString();
+        $orders = $query->withDisplayIdentity()->withRiders()->with(['scheduleEvents', 'deliveryEvent', 'events' => fn ($events) => $events->whereNull('delay_action')->orderBy('id')])->orderBy('pickup_date')->orderBy('pickup_from')->orderBy('id')->paginate(20)->withQueryString();
         $deadlines = $orders->getCollection()->mapWithKeys(fn ($order) => [$order->slug => app(DeliveryDeadline::class)->forOrder($order, $period->reference())]);
 
         $compact = $request->filled('rider') || $request->boolean('unassigned');
@@ -97,23 +99,33 @@ class RiderOperationsController extends Controller
 
     private function riderPage(Request $request, User $rider, bool $admin, RiderOperations $operations, RiderActivity $activity): View
     {
+        if ($request->query('fragment') === 'delivery-forecast') {
+            return view('rider-operations.forecast', ['current' => $activity->forecast($rider->id)]);
+        }
+
+        $tasks = app(RiderTasks::class);
         [$period, $selection] = $this->riderPeriod($request);
         $state = $request->validate(['state' => ['nullable', 'in:all,todo,active,completed,issues,closed']])['state'] ?? 'all';
         $zone = $admin ? $request->validate(['zone' => ['nullable', 'string', 'max:255']])['zone'] ?? null : null;
         $query = $operations->dailyWorkload($period->start, $rider->id, $zone, $period->end);
         $counts = $operations->dailyCounts($query);
+        $activityProgress = $operations->activityCounts($query, $rider->id, $period, $zone);
         $accounting = $admin ? $operations->dailyAccounting($period, $rider->id, $query, $zone) : null;
-        $orders = $operations->filterDailyState(clone $query, $state)->withDisplayIdentity()->with('rider:id,slug,name')->orderBy('pickup_date')->orderBy('pickup_from')->orderBy('id')->paginate(20)->withQueryString();
+        $orders = $operations->filterDailyState(clone $query, $state)->withDisplayIdentity()->withRiders()->orderBy('pickup_date')->orderBy('pickup_from')->orderBy('id')->paginate(20)->withQueryString();
+        RecipientPrivacy::applyAll($orders->getCollection(), $request->user());
         $current = $activity->current($rider->id);
         $balance = $operations->riderBalance($period, $rider->id);
         $toConfirm = $admin ? collect() : $operations->receiptsToConfirm($rider->id)->withDisplayIdentity()
             ->with(['receiptDeclarations' => fn ($declarations) => $declarations->where('state', 'pending')])
             ->latest('delivered_at')->orderByDesc('id')->limit(10)->get();
-        $summary = $activity->period($rider->id, $period, $operations);
+        $summary = [...$activity->period($rider->id, $period, $operations), ...$tasks->movements($rider->id, $period->utcRange())];
+        ['sections' => $open, 'pager' => $taskPager] = $tasks->open($rider);
+        $historyKind = $request->validate(['history' => ['nullable', 'in:all,pickups,deposits,collections,deliveries,returns']])['history'] ?? 'all';
+        $history = $tasks->history($rider, $period->utcRange(), $historyKind);
         $base = array_filter(['period' => $selection['mode'], 'from' => $selection['mode'] === 'custom' ? $period->start->toDateString() : null, 'to' => $selection['mode'] === 'custom' ? $period->end->toDateString() : null, 'month' => $selection['mode'] === 'month_of' ? $selection['month'] : null, 'year' => $selection['mode'] === 'year_of' ? $selection['year'] : null, 'zone' => $zone]);
         $pageUrl = fn (array $parameters = []): string => $admin ? route('rider-operations.show', ['rider' => $rider->slug, ...$parameters]) : route('rider-operations.mine', $parameters);
 
-        return view('rider-operations.show', compact('rider', 'admin', 'period', 'selection', 'zone', 'state', 'counts', 'accounting', 'orders', 'current', 'summary', 'base', 'pageUrl', 'balance', 'toConfirm'));
+        return view('rider-operations.show', compact('rider', 'admin', 'period', 'selection', 'zone', 'state', 'counts', 'activityProgress', 'accounting', 'orders', 'current', 'summary', 'base', 'pageUrl', 'balance', 'toConfirm', 'open', 'taskPager', 'history', 'historyKind'));
     }
 
     /**
@@ -144,8 +156,8 @@ class RiderOperationsController extends Controller
         $period = match ($mode) {
             'last7' => new ReportingPeriod($today->copy()->subDays(6), $today->copy()->endOfDay()),
             'week' => ReportingPeriod::operational('week'),
-            'month' => ReportingPeriod::month($today->format('Y-m')),
-            'year' => ReportingPeriod::year($today->year),
+            'month' => new ReportingPeriod($today->copy()->startOfMonth(), $today->copy()->endOfDay()),
+            'year' => new ReportingPeriod($today->copy()->startOfYear(), $today->copy()->endOfDay()),
             'month_of' => ReportingPeriod::month($data['month']),
             'year_of' => ReportingPeriod::year((int) $data['year']),
             'custom' => new ReportingPeriod(Carbon::parse($data['from'], 'Europe/Rome')->startOfDay(), Carbon::parse($data['to'], 'Europe/Rome')->endOfDay()),
@@ -168,8 +180,8 @@ class RiderOperationsController extends Controller
         $label = match ($mode) {
             'today' => 'Oggi · '.$period->start->copy()->locale('it')->translatedFormat('l j F Y'),
             'last7' => 'Ultimi 7 giorni · dal '.$short($period->start).' al '.$short($period->end),
-            'month', 'month_of' => ucfirst($period->start->copy()->locale('it')->translatedFormat('F Y')),
-            'year', 'year_of' => 'Anno '.$period->start->year,
+            'month', 'month_of' => ucfirst($period->start->copy()->locale('it')->translatedFormat('F Y')).' · dal '.$short($period->start).' al '.$short($period->end),
+            'year', 'year_of' => 'Anno '.$period->start->year.' · dal '.$short($period->start).' al '.$short($period->end),
             default => $single ? $period->start->copy()->locale('it')->translatedFormat('l j F Y') : 'Dal '.$short($period->start).' al '.$short($period->end),
         };
 

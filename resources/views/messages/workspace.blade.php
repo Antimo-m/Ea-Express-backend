@@ -18,7 +18,7 @@
         <nav class="inbox-filters" aria-label="Filtra conversazioni in questa pagina"><button type="button" data-inbox-filter="all" aria-pressed="true">Tutte</button><button type="button" data-inbox-filter="unread" aria-pressed="false">Da leggere</button></nav>
         <div class="inbox-live-list" data-live-region="conversations" data-current-conversation="{{ $order?->slug }}">
             <div class="inbox-conversations" data-inbox-list data-scroll-key="conversations">
-                @if($order && !$orders->contains('slug', $order->slug))@include('messages.conversation-link', ['conversation' => $order])@endif
+                @if($order && !$orders->contains('slug', $order->slug) && ($order->acceptsMessages() || $messages->total() > 0))@include('messages.conversation-link', ['conversation' => $order])@endif
                 @forelse($orders as $conversation)@include('messages.conversation-link', ['conversation' => $conversation])@empty<p class="inbox-empty-list">Nessuna conversazione avviata.</p>@endforelse
             </div>
             {{ $orders->links('components.ui.pagination') }}

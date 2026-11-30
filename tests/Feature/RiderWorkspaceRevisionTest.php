@@ -31,7 +31,7 @@ class RiderWorkspaceRevisionTest extends TestCase
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rider = User::factory()->create();
         Order::factory()->count(21)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-15', 'delivery_zone' => 'Napoli', 'status' => OrderStatus::Accepted]);
-        $last = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-17', 'delivery_zone' => 'Napoli', 'status' => OrderStatus::Delivered]);
+        $last = Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-17', 'delivery_zone' => 'Napoli', 'status' => OrderStatus::Delivered, 'delivered_at' => Carbon::parse('2026-09-17 12:00', 'Europe/Rome')->utc()]);
         Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-14', 'delivery_zone' => 'Napoli', 'store_name' => 'Prima del periodo']);
         Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-18', 'delivery_zone' => 'Napoli', 'store_name' => 'Dopo il periodo']);
         Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-16', 'delivery_zone' => 'Caserta', 'store_name' => 'Altra zona']);
@@ -100,7 +100,7 @@ class RiderWorkspaceRevisionTest extends TestCase
         $rider = User::factory()->create(['name' => 'Rider Alfa']);
         $other = User::factory()->create(['name' => 'Rider Beta']);
         Order::factory()->count(21)->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-15', 'delivery_zone' => 'Napoli', 'status' => OrderStatus::Accepted, 'store_name' => 'Prima giornata']);
-        Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-17', 'delivery_zone' => 'Caserta', 'status' => OrderStatus::Delivered, 'store_name' => 'Ultima giornata']);
+        Order::factory()->create(['rider_id' => $rider->id, 'pickup_date' => '2026-09-17', 'delivery_zone' => 'Caserta', 'status' => OrderStatus::Delivered, 'delivered_at' => Carbon::parse('2026-09-17 12:00', 'Europe/Rome')->utc(), 'store_name' => 'Ultima giornata']);
         Order::factory()->count(4)->create(['rider_id' => $other->id, 'pickup_date' => '2026-09-16', 'delivery_zone' => 'Caserta', 'status' => OrderStatus::Delivered]);
         Order::factory()->count(3)->create(['rider_id' => null, 'pickup_date' => '2026-09-16', 'delivery_zone' => 'Aversa', 'status' => OrderStatus::Received]);
         Order::factory()->create(['rider_id' => null, 'pickup_date' => '2026-09-16', 'delivery_zone' => 'Aversa', 'status' => OrderStatus::Cancelled]);
@@ -109,7 +109,7 @@ class RiderWorkspaceRevisionTest extends TestCase
         $this->actingAs($admin);
         $base = '/rider-operations/'.$rider->slug;
         $range = '?period=custom&from=2026-09-15&to=2026-09-17';
-        $pages = ['day-range.html' => $base.$range, 'day-page2.html' => $base.$range.'&page=2', 'day-completed.html' => $base.$range.'&state=completed', 'day-same.html' => $base.'?period=custom&from=2026-09-17&to=2026-09-17', 'day-today.html' => $base, 'index.html' => '/rider-operations'.$range, 'create.html' => route('users.create'), 'users.html' => route('users.index')];
+        $pages = ['day-last7.html' => $base.'?period=last7', 'day-month.html' => $base.'?period=month', 'day-year.html' => $base.'?period=year', 'day-range.html' => $base.$range, 'day-page2.html' => $base.$range.'&page=2', 'day-completed.html' => $base.$range.'&state=completed', 'day-same.html' => $base.'?period=custom&from=2026-09-17&to=2026-09-17', 'day-today.html' => $base, 'index.html' => '/rider-operations'.$range, 'create.html' => route('users.create'), 'users.html' => route('users.index')];
         foreach ($pages as $file => $url) {
             file_put_contents($directory.'/'.$file, $this->get($url)->assertOk()->getContent());
         }

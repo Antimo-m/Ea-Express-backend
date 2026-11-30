@@ -35,7 +35,12 @@ class PickupAgenda
     /** @return Builder<Order> */
     public function scheduled(User $viewer, Carbon $date): Builder
     {
-        $query = Order::visibleTo($viewer);
+        // Nel nuovo flusso l'agenda di un Rider segue i ritiri affidati a lui: anche dopo il deposito, mai le sole spedizioni.
+        $query = $viewer->role === UserRole::Rider
+            ? Order::query()->whereNotIn('orders.status', [OrderStatus::Received, OrderStatus::Rejected])->where(fn (Builder $pickups) => $pickups
+                ->where(fn (Builder $legacy) => $legacy->whereNull('orders.logistics_version')->where('orders.rider_id', $viewer->id))
+                ->orWhere('orders.pickup_rider_id', $viewer->id))
+            : Order::visibleTo($viewer);
         if ($query->getConnection()->getDriverName() === 'sqlite') {
             return $query->where('pickup_date', '>=', $date->toDateString())
                 ->where('pickup_date', '<=', $date->toDateString().' 23:59:59');
@@ -111,10 +116,10 @@ class PickupAgenda
     public function orders(Builder $query, int $total, int $page = 1, int $perPage = 20): LengthAwarePaginator
     {
         return $query->select([
-            'id', 'slug', 'customer_id', 'created_by', 'rider_id', 'reference', 'store_name', 'recipient_name', 'recipient_phone',
+            'id', 'slug', 'customer_id', 'created_by', 'rider_id', 'logistics_version', 'pickup_rider_id', 'delivery_rider_id', 'custody', 'reference', 'store_name', 'recipient_name', 'recipient_phone',
             'pickup_date', 'pickup_from', 'pickup_to', 'pickup_address', 'pickup_street_number', 'pickup_postal_code', 'pickup_city',
             'delivery_address', 'delivery_street_number', 'delivery_postal_code', 'delivery_city', 'delivery_zone', 'parcel_count', 'status', 'created_at',
-        ])->withDisplayIdentity()->with('rider:id,slug,name')
+        ])->withDisplayIdentity()->withRiders()
             ->orderBy('pickup_from')->orderBy('created_at')->orderBy('id')
             ->paginate($perPage, ['*'], 'page', $page, $total);
     }

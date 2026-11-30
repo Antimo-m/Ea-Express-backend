@@ -9,6 +9,9 @@ use Illuminate\Validation\ValidationException;
 
 class ShippingQuote
 {
+    /** Le tariffe regionali valgono solo qui; «Fuori regione» è tutto il resto d'Italia. */
+    public const string HomeRegion = 'Campania';
+
     public static function cityKey(string $city): string
     {
         return Str::lower(preg_replace('/\s+/u', ' ', trim(str_replace(["'", '’', '`', '-'], ' ', Str::ascii($city)))));
@@ -23,6 +26,10 @@ class ShippingQuote
         } catch (ValidationException $exception) {
             return ['available' => false, 'availability_status' => 'unverified', 'price_cents' => null, 'rate_id' => null, 'territory_valid' => false, 'errors' => $exception->errors(), 'reason' => $exception->errors()['delivery_postal_code'][0]];
         }
+        $unavailable = fn (string $reason, string $status = 'unverified'): array => ['available' => false, 'availability_status' => $status, 'price_cents' => null, 'rate_id' => null, 'territory_valid' => true, 'postal_code' => $postalCode, 'reason' => $reason];
+        if ($mismatch = self::serviceMismatch($shippingType, $place)) {
+            return $unavailable($mismatch, 'service_mismatch');
+        }
         $cityKey = self::cityKey($place['name']);
         $missingMeasurements = $shippingType === 'external' && ($weight === null || $dimension === null);
         $rates = ShippingRate::where('shipping_type', $shippingType)->whereNull('archived_at')->where('territory_review_required', false)
@@ -33,7 +40,9 @@ class ShippingQuote
         if ($rates->contains(fn ($rate) => ! $rate->is_default)) {
             $rates = $rates->reject(fn ($rate) => $rate->is_default);
         }
-        $unavailable = fn (string $reason, string $status = 'unverified'): array => ['available' => false, 'availability_status' => $status, 'price_cents' => null, 'rate_id' => null, 'territory_valid' => true, 'postal_code' => $postalCode, 'reason' => $reason];
+        if ($shippingType === 'external' && $rates->isEmpty()) {
+            return $unavailable('La tariffa fuori regione non è ancora disponibile. Contatta EA-Express.');
+        }
         $streets = $rates->filter(fn ($rate) => (bool) $rate->street);
         if ($streets->isNotEmpty()) {
             $rates = $streets->filter(fn ($rate) => $street && self::streetKey($rate->street) === self::streetKey($street));
@@ -73,6 +82,18 @@ class ShippingQuote
         $rate = $matches->first();
 
         return ['territory_valid' => true, 'availability_status' => 'active', 'shipping_type' => $rate->shipping_type, 'carrier_name' => $rate->carrier_name, 'carrier_cost_cents' => $rate->carrier_cost_cents, 'delivery_days_min' => $rate->delivery_days_min, 'delivery_days_max' => $rate->delivery_days_max, 'available' => true, 'rate_id' => $rate->id, 'rate_slug' => $rate->slug, 'price_cents' => $rate->price_cents, 'city' => $rate->city, 'zone' => $rate->zone, 'street' => $rate->street, 'area' => $rate->area, 'postal_code' => $postalCode, 'delivery_time' => $rate->delivery_time, 'source_reference' => $rate->source_reference, 'reason' => $rate->is_default ? 'Tariffa generale fuori regione.' : ($rate->postal_code || $rate->postal_codes ? null : 'Tariffa per località; il listino non specifica un CAP.')];
+    }
+
+    /** Il servizio scelto deve corrispondere alla regione della destinazione. @param array<string, mixed> $place */
+    public static function serviceMismatch(string $shippingType, array $place): ?string
+    {
+        $home = self::cityKey($place['region']) === self::cityKey(self::HomeRegion);
+
+        return match (true) {
+            $shippingType === 'external' && $home => $place['name'].' è in '.self::HomeRegion.': scegli la spedizione «Regionale».',
+            $shippingType === 'regional' && ! $home => $place['name'].' è fuori dalla '.self::HomeRegion.': scegli la spedizione «Fuori regione».',
+            default => null,
+        };
     }
 
     public static function streetKey(string $street): string

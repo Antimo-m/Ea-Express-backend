@@ -48,6 +48,9 @@ class PostalCodeResolver
         if ($postalCode !== '' && in_array($postalCode, $codes, true)) {
             return [...$matches[0], 'postal_code' => $postalCode];
         }
+        if ($this->isGeneric($postalCode, $codes)) {
+            $this->invalid($postalCode.' non è più in uso a '.$matches[0]['name'].': scegli il CAP della via di consegna.');
+        }
         if ($postalCode !== '') {
             $this->invalid('Il CAP inserito non corrisponde al Comune di consegna selezionato. Verifica il CAP e riprova.');
         }
@@ -55,6 +58,26 @@ class PostalCodeResolver
             return [...$matches[0], 'postal_code' => $codes[0]];
         }
         $this->invalid(count($codes) > 1 ? 'Il comune ha più CAP. Specifica il CAP della consegna; non è possibile sceglierlo automaticamente.' : 'Nessun CAP verificabile per questa località.');
+    }
+
+    /**
+     * CAP tra cui scegliere quando quello indicato manca o non è valido; vuoto se il comune non è identificato con certezza.
+     *
+     * @return list<string>
+     */
+    public function options(string $city, ?string $province = null, ?string $region = null): array
+    {
+        $places = array_values(array_filter($this->places($city), fn (array $place): bool => (! $province || in_array(ShippingQuote::cityKey($province), [ShippingQuote::cityKey($place['province']), ShippingQuote::cityKey($place['province_code'] ?? '')], true))
+            && (! $region || ShippingQuote::cityKey($region) === ShippingQuote::cityKey($place['region']))));
+
+        return count($places) === 1 ? array_values($places[0]['postal_codes']) : [];
+    }
+
+    /** CAP generico di una città divisa in zone postali (es. 10100): abolito, non identifica nessuna via. @param list<string> $codes */
+    private function isGeneric(string $postalCode, array $codes): bool
+    {
+        return count($codes) > 1 && str_ends_with($postalCode, '00')
+            && collect($codes)->contains(fn (string $code): bool => str_starts_with($code, substr($postalCode, 0, 3)));
     }
 
     /** @return list<array<string, mixed>> */

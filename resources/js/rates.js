@@ -13,6 +13,14 @@ function updateRateFields() {
     form.querySelector('[data-external-rate-fields]').hidden = !external;
     for (const input of form.querySelectorAll('[data-external-rate-fields] input')) input.disabled = !external;
     form.elements.shipping_type.parentElement.hidden = Boolean(selected);
+    // «Fuori regione» è una sola tariffa per tutta l'Italia fuori dalla Campania: comune, CAP e zona non servono.
+    const general = selected ? Boolean(selected.is_default) : external;
+    form.querySelector('[data-general-rate-note]').hidden = !general;
+    for (const name of ['city', 'postal_code', 'zone', 'street']) {
+        const input = form.elements.namedItem(name);
+        input.disabled = general;
+        const field = input.closest('.field'); if (field) field.hidden = general;
+    }
 }
 form?.elements.shipping_type.addEventListener('change', updateRateFields);
 editor?.querySelector('[data-editor-history]').addEventListener('click', () => {
@@ -85,9 +93,7 @@ if (editor) {
             editor.querySelector('[data-editor-history]').hidden = !selected;
             form.elements.price.value = selected ? (selected.price_cents / 100).toFixed(2) : '';
             form.elements.shipping_type.value = selected?.shipping_type || 'regional';
-            form.elements.city.readOnly = Boolean(selected?.is_default);
             form.elements.shipping_type.querySelector('[value="regional"]').disabled = Boolean(selected?.is_default);
-            for (const name of ['postal_code','zone','street']) form.elements.namedItem(name).disabled = Boolean(selected?.is_default);
             form.elements.carrier_cost.value = selected ? (selected.carrier_cost_cents / 100).toFixed(2) : '';
             form.elements.active.checked = selected ? selected.active : true;
             editor.querySelector('h2').textContent = selected ? 'Modifica tariffa' : 'Nuova tariffa';

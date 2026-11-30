@@ -6,28 +6,30 @@
     @endphp
     <nav class="page-back" aria-label="Navigazione pagina"><x-ui.icon-button action="back" :href="$operationsReturn ?: \App\Support\SectionReturn::resolve(request(), route($returnRoute))" label="Torna indietro" text /></nav>
     <header class="page-heading order-detail-heading">
-        <div><span class="eyebrow text-break">Ordine · {{ $order->reference }}</span><h1>{{ $order->displayName() }}</h1><p class="order-detail-meta"><span><x-ui.icon name="shop" /> {{ $order->sender_type === 'private' ? 'Privato' : ($order->sender_type === 'online_shop' ? 'Shop online' : ($order->business_type ?: 'Attività commerciale')) }}</span><span><x-ui.icon name="signpost-split" /> {{ $order->pickup_city }} → {{ $order->delivery_city }}</span><span><x-ui.icon name="box-seam" /> {{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span></p></div>
-        <div class="row-actions"><span class="order-detail-status"><x-ui.status-badge :status="$order->status" />@if($order->receipt_voided_at)<span class="status-pill tone-danger">Incasso stornato</span>@endif</span><x-ui.icon-button action="message" :href="route('messages.show', $order)" label="Apri messaggi del cliente" /><x-ui.icon-button action="print" data-label-availability :aria-disabled="$order->parcel_count > 0 ? 'false' : 'true'" href="{{ route('labels.index', ['ids' => [$order->slug]]) }}" label="Stampa etichetta" target="_blank" rel="noopener" /></div>
+        <div><span class="eyebrow text-break">Ordine · {{ $order->reference }}</span><h1>{{ $order->displayName() }}</h1><p class="order-detail-meta"><span><x-ui.icon name="shop" /> {{ $order->sender_type === 'private' ? 'Privato' : ($order->sender_type === 'online_shop' ? 'Shop online' : ($order->business_type ?: 'Attività commerciale')) }}</span><span><x-ui.icon name="signpost-split" /> {{ $order->pickup_city }} → @if($order->recipientIsMasked())<x-orders.warehouse-badge />@else{{ $order->delivery_city }}@endif</span><span><x-ui.icon name="box-seam" /> {{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span></p></div>
+        <div class="row-actions"><span class="order-detail-status"><x-ui.status-badge :status="$order->status" />@if($order->receipt_voided_at)<span class="status-pill tone-danger">Incasso stornato</span>@endif</span>@if($order->acceptsMessages() || $order->messages_exists)<x-ui.icon-button action="message" :href="route('messages.show', $order)" label="Apri messaggi del cliente" />@endif @unless($order->recipientIsMasked())<x-ui.icon-button action="print" data-label-availability :aria-disabled="$order->parcel_count > 0 ? 'false' : 'true'" href="{{ route('labels.index', ['ids' => [$order->slug]]) }}" label="Stampa etichetta" target="_blank" rel="noopener" />@endunless</div>
     </header>
-    <x-orders.progress :progress="$progress" :from="$order->pickup_city" :to="$order->delivery_city" />
+    <x-orders.progress :progress="$progress" :from="$order->pickup_city" :to="$order->recipientIsMasked() ? 'Magazzino' : $order->delivery_city" />
     <div class="order-workflow">
-        @can('update', $order)
+        @if($order->usesLogistics() && ($order->isOpen() || $order->status === \App\OrderStatus::Received) && (auth()->user()->can('update', $order) || auth()->user()->can('collect', $order)))
+            <x-orders.workflow-logistics :order="$order" :transitions="$transitions" :riders="$riders" />
+        @elsecan('update', $order)
             @if(count($transitions) && ($order->status !== \App\OrderStatus::Rejected || $order->recoverable()))
                 <x-orders.workflow :order="$order" :transitions="$transitions" :riders="$riders" />
             @elseif($order->status === \App\OrderStatus::Rejected)
                 <section class="surface order-complete"><x-ui.status-badge :status="$order->status" /><h2>Richiesta rifiutata</h2><p>La finestra di un’ora per recuperarla è scaduta.</p></section>
             @else
-                <section class="surface order-complete"><x-ui.status-badge :status="$order->status" /><h2>Operatività conclusa</h2><p>{{ $order->receipt_voided_at ? 'La consegna resta nello storico. L’incasso è stornato e si gestisce nel Bilancio.' : 'Non sono richieste altre operazioni su questa spedizione.' }}</p></section>
+                <section class="surface order-complete"><x-ui.status-badge :status="$order->status" /><h2>{{ $orderReturn && $orderReturn->state !== \App\OrderReturnState::Completed ? 'Pacco da restituire al mittente' : 'Operatività conclusa' }}</h2><p>@if($orderReturn && $orderReturn->state !== \App\OrderReturnState::Completed)L’ordine è annullato, ma il pacco resta tracciato. <a href="#order-return">Gestisci la restituzione</a>.@else{{ $order->receipt_voided_at ? 'La consegna resta nello storico. L’incasso è stornato e si gestisce nel Bilancio.' : 'Non sono richieste altre operazioni su questa spedizione.' }}@endif</p></section>
             @endif
         @else
             <section class="surface order-complete"><x-ui.status-badge :status="$order->status" /><h2>Riepilogo spedizione</h2><p>Consulta il percorso e i passaggi registrati.</p></section>
-        @endcan
+        @endif
     </div>
     <nav class="order-section-nav" aria-label="Sezioni dell’ordine"><a href="#order-route">Percorso e contatti</a><a href="#order-information">Dati spedizione</a>@if(auth()->user()->role === \App\UserRole::Admin)<a href="#order-pricing">Tariffa e Rider</a>@endif<a href="#order-events">Cronologia</a></nav>
     <div class="order-detail-layout">
         <div class="order-data-stack">
             <section class="surface order-route-sheet" id="order-route" aria-labelledby="order-route-title">
-                <header class="section-heading"><div><span class="eyebrow">PERCORSO E CONTATTI</span><h2 id="order-route-title">Dal mittente al destinatario</h2></div><span class="order-route-count"><x-ui.icon name="box-seam" /> {{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span></header>
+                <header class="section-heading"><div><span class="eyebrow">PERCORSO E CONTATTI</span><h2 id="order-route-title">{{ $order->recipientIsMasked() ? 'Dal mittente al magazzino' : 'Dal mittente al destinatario' }}</h2></div><span class="order-route-count"><x-ui.icon name="box-seam" /> {{ $order->parcel_count }} {{ $order->parcel_count === 1 ? 'collo' : 'colli' }}</span></header>
                 <ol class="order-route-stops">
                     <li class="order-route-stop order-route-stop--pickup">
                         <span class="order-stop-marker" aria-hidden="true"><x-ui.icon name="box-arrow-up" /></span>
@@ -42,6 +44,12 @@
                             @if($order->business_description)<p class="register-note">{{ $order->business_description }}</p>@endif
                         </div>
                     </li>
+                    @if($order->recipientIsMasked())
+                    <li class="order-route-stop order-route-stop--delivery">
+                        <span class="order-stop-marker" aria-hidden="true"><x-ui.icon name="house-door-fill" /></span>
+                        <div class="order-stop-body"><span class="order-stop-role">Destinazione</span><x-orders.warehouse-badge class="warehouse-badge--large" /><p class="small text-secondary mb-0">Il tuo compito termina con il deposito in magazzino.</p></div>
+                    </li>
+                    @else
                     <li class="order-route-stop order-route-stop--delivery">
                         <span class="order-stop-marker" aria-hidden="true"><x-ui.icon name="geo-alt-fill" /></span>
                         <div class="order-stop-body">
@@ -55,6 +63,7 @@
                             </dl>
                         </div>
                     </li>
+                    @endif
                 </ol>
                 @if($order->customer_notes)<div class="operational-note"><strong>Istruzioni del cliente</strong><p>{{ $order->customer_notes }}</p></div>@endif
             </section>
@@ -67,7 +76,12 @@
                     <div @class(['is-alert' => $order->urgency === 'urgent'])><dt><x-ui.icon name="lightning-charge" />Priorità</dt><dd>{{ $order->urgency === 'urgent' ? 'Urgente' : 'Standard' }}</dd></div>
                     <div><dt><x-ui.icon name="tag" />Tariffa prevista</dt><dd>{{ \App\Support\Money::format($order->price_cents) }}</dd></div>
                     <div><dt><x-ui.icon name="shield-check" />Valore merce dichiarato</dt><dd>{{ $order->parcel_value_cents === null ? 'Non dichiarato' : \App\Support\Money::format($order->parcel_value_cents) }}</dd></div>
+                    @if($order->usesLogistics())
+                    <div><dt><x-ui.icon name="box-arrow-up" />Rider di ritiro</dt><dd><x-orders.rider-name :rider="$order->pickupRider" /></dd></div>
+                    <div><dt><x-ui.icon name="bicycle" />Rider di spedizione</dt><dd><x-orders.rider-name :rider="$order->deliveryRider" /></dd></div>
+                    @else
                     <div><dt><x-ui.icon name="bicycle" />Rider</dt><dd>{{ $order->rider?->name ?: 'Da assegnare' }}</dd></div>
+                    @endif
                     @if(auth()->user()->role === \App\UserRole::Admin)<div class="is-money"><dt><x-ui.icon name="cash-coin" />{{ $receipt['label'] }}</dt><dd>{{ \App\Support\Money::format($receipt['amount_cents']) }}@if($receipt['state'] === 'partial')<small>Residuo: {{ \App\Support\Money::format($receipt['remaining_cents']) }}</small>@endif</dd></div>@endif
                 </dl>
                 @if($order->packages)<details class="order-package-details"><summary>Peso e dimensioni · {{ count($order->packages) }} {{ count($order->packages) === 1 ? 'pacco' : 'pacchi' }}</summary><div class="package-summary">@foreach($order->packages as $package)<p><strong>Pacco {{ $loop->iteration }}</strong> · {{ $package['weight_kg'] }} kg · {{ $package['length_cm'] }} × {{ $package['width_cm'] }} × {{ $package['height_cm'] }} cm</p>@endforeach</div></details>@endif
@@ -76,8 +90,11 @@
         </div>
         <aside class="order-support" aria-label="Tariffa e strumenti operativi">
             @if(auth()->user()->role === \App\UserRole::Admin)
-                <div id="order-pricing"><x-orders.price :order="$order" /></div>
-                @if(!in_array($order->status->value, [...\App\OrderStatus::closed(), 'received'], true))
+                <div id="order-pricing" data-workspace-region="order-pricing"><x-orders.price :order="$order" /></div>
+                @if($order->usesLogistics())
+                    @if($order->status !== \App\OrderStatus::Received)<x-orders.logistics-assignment :order="$order" :riders="$riders" />@endif
+                    @if($orderReturn)<x-orders.return-card :order="$order" :return="$orderReturn" :riders="$riders" />@endif
+                @elseif(!in_array($order->status->value, [...\App\OrderStatus::closed(), 'received'], true))
                     <section class="surface rider-assignment-card" aria-labelledby="rider-assignment-title">
                         <header class="section-heading"><h2 id="rider-assignment-title">Assegnazione Rider</h2></header>
                         <p class="rider-assignment-current"><span class="data-label">Rider attuale</span><strong>{{ $order->rider?->name ?: 'Da assegnare' }}</strong></p>
@@ -96,5 +113,6 @@
         </aside>
     </div>
     <section class="surface order-event-history" id="order-events"><header class="section-heading"><div><span class="eyebrow">PASSAGGI REGISTRATI</span><h2>Cronologia ordine <span class="count-pill">{{ $events->total() }}</span></h2></div></header><x-orders.timeline :events="$events" /></section>
+    @if(auth()->user()->role === \App\UserRole::Admin && $order->usesLogistics() && $logisticsEvents->isNotEmpty())<x-orders.logistics-history :events="$logisticsEvents" />@endif
 </div>
 </x-app-layout>

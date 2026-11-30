@@ -62,15 +62,19 @@ class StaffAccountClosureTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_rider_with_open_deliveries_cannot_be_deleted(): void
+    public function test_rider_with_open_deliveries_is_deleted_and_orders_return_to_assignment(): void
     {
         $admin = User::factory()->create(['role' => UserRole::Admin]);
         $rider = User::factory()->create();
-        Order::factory()->create(['rider_id' => $rider->id, 'status' => OrderStatus::Accepted]);
+        $open = Order::factory()->create(['rider_id' => $rider->id, 'status' => OrderStatus::Accepted]);
+        $delivered = Order::factory()->create(['rider_id' => $rider->id, 'status' => OrderStatus::Delivered, 'delivered_at' => now()]);
 
-        $this->actingAs($admin)->from('/settings/users')->delete(route('users.destroy', $rider))->assertRedirect('/settings/users')->assertSessionHasErrors('account');
-        $this->assertNull($rider->fresh()->closed_at);
-        $this->assertTrue($rider->fresh()->is_active);
+        $this->actingAs($admin)->from('/settings/users')->delete(route('users.destroy', $rider))->assertRedirect(route('users.index'))->assertSessionHasNoErrors();
+        $this->assertNotNull($rider->fresh()->closed_at);
+        $this->assertFalse($rider->fresh()->is_active);
+        $this->assertNull($open->fresh()->rider_id);
+        $this->assertSame(OrderStatus::Accepted, $open->fresh()->status);
+        $this->assertSame($rider->id, $delivered->fresh()->rider_id);
     }
 
     public function test_riders_cannot_delete_accounts_including_their_own(): void

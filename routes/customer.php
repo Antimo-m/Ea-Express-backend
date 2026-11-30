@@ -53,6 +53,7 @@ Route::prefix('api/v1/customer')->name('customer.')->middleware('throttle:custom
         Route::get('orders/labels', [CustomerLabelController::class, 'index']);
         Route::get('orders/{order}', [Orders::class, 'show']);
         Route::get('orders/{order}/messages', [Messages::class, 'index']);
+        Route::get('conversations', [Messages::class, 'conversations']);
         Route::get('notifications/feed', [Workspace::class, 'feed']);
         Route::get('notifications/orders/{order}', [Workspace::class, 'history']);
         Route::get('notifications', [Workspace::class, 'notifications']);

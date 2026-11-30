@@ -12,7 +12,7 @@ export function applyOrderSnapshot(html, { force = false, scroll } = {}) {
     const x = scroll?.x ?? window.scrollX, y = scroll?.y ?? window.scrollY;
     const previousJourney = journeyPosition(section);
     const previousStatus = statusSignature(section.querySelector('.order-detail-status .status-badge'));
-    for (const selector of ['.order-detail-status', '.order-operational-summary', '.order-overview', '.order-information', '.order-focus-summary', '.shipment-progress', '.order-event-history', '.rider-assignment-card', '.order-workflow']) {
+    for (const selector of ['.order-detail-status', '.order-operational-summary', '.order-overview', '.order-information', '.order-focus-summary', '.shipment-progress', '.order-event-history:not(.logistics-history)', '.logistics-history', '.rider-assignment-card:not(.order-return-card)', '.order-workflow']) {
         const current = section.querySelector(selector), next = replacement.querySelector(selector);
         if (!current || (!force && current.contains(document.activeElement))) continue;
         if (next) current.replaceWith(next);

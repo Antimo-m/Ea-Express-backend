@@ -117,7 +117,7 @@ class RiderOperationalPageTest extends TestCase
         $this->assertMatchesRegularExpression('/rider-now-card--late[^"]*"><dt>.*?In ritardo<\/dt><dd[^>]*>1<\/dd>/s', $html);
 
         $pickupDay = $this->get(route('rider-operations.mine', ['period' => 'custom', 'from' => '2026-11-10', 'to' => '2026-11-10']))->assertOk()->getContent();
-        $this->assertMatchesRegularExpression('/<dt>Spedizioni assegnate<\/dt><dd[^>]*>1<\/dd>/', $pickupDay);
+        $this->assertMatchesRegularExpression('/<dt>Attività assegnate<\/dt><dd[^>]*>0<\/dd>/', $pickupDay);
         $this->assertMatchesRegularExpression('/<dt>Consegnate<\/dt><dd[^>]*>0<\/dd>/', $pickupDay);
         $this->assertMatchesRegularExpression('/<dt>Ritirate<\/dt><dd[^>]*>1<\/dd>/', $pickupDay);
 

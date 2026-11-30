@@ -187,7 +187,7 @@ class BalanceController extends Controller
             'earned' => (int) $delivered->earned, 'completedCount' => (int) $delivered->completed_count,
             'cancelledCount' => (clone $orders)->where('status', OrderStatus::Cancelled)->whereBetween('updated_at', $period->utcRange())->count(),
             'outstanding' => $outstanding, 'generalReceipts' => (int) $generalReceipts, 'cash' => $cash, 'spent' => $spent, 'net' => $cash - $spent,
-            'orders' => (clone $completed)->whereNull('paid_at')->whereNull('receipt_voided_at')->withDisplayIdentity()->withReceiptLedger()->with(['rider:id,slug,name', 'deliveryEvent.rider:id,slug,name'])->orderBy($receiptColumn, $receiptDirection)->orderByDesc('id')->paginate(10, ['*'], 'orders_page')->withQueryString(),
+            'orders' => (clone $completed)->whereNull('paid_at')->whereNull('receipt_voided_at')->withDisplayIdentity()->withReceiptLedger()->with(['rider:id,slug,name', 'pickupRider:id,slug,name', 'deliveryEvent.rider:id,slug,name'])->orderBy($receiptColumn, $receiptDirection)->orderByDesc('id')->paginate(10, ['*'], 'orders_page')->withQueryString(),
             'reversedOrders' => (clone $orders)->where('status', OrderStatus::Delivered)->where('receipt_voided_at', '<=', $cutoff)->whereDoesntHave('receiptReversals')->withDisplayIdentity()->withReceiptLedger()->latest('receipt_voided_at')->orderByDesc('id')->paginate(10, ['*'], 'reversed_page')->withQueryString(),
         ]);
     }
@@ -195,7 +195,7 @@ class BalanceController extends Controller
     /** @param list<int> $customerIds */
     private function paymentsQuery(User $user, array $customerIds, string $search, string $term): Builder
     {
-        return PaymentEntry::query()->where(fn ($q) => $q->where('amount_cents', '!=', 0)->orWhere('cash_amount_cents', '!=', 0)->orWhere('kind', 'restoration'))
+        return PaymentEntry::query()->where(fn ($q) => $q->where('amount_cents', '!=', 0)->orWhere('cash_amount_cents', '!=', 0)->orWhereIn('kind', ['restoration', 'receipt']))
             // La chiave esterna garantisce che ogni incasso abbia un ordine: il controllo serve solo quando filtra davvero.
             ->when($user->role !== UserRole::Admin || $customerIds !== [], fn ($q) => $q->whereHas('order', fn ($q) => $q->financialFor($user)->when($customerIds, fn ($q) => $q->whereIn('customer_id', $customerIds))))->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $match) => $match->where('note', 'like', $term)->orWhereHas('order', fn (Builder $order) => $this->searchOrder($order, $term))));
     }

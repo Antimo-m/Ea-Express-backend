@@ -26,10 +26,14 @@ test('Rider workspace: ranges, status sorting, stable state and mobile controls'
             if (url.pathname === '/rider-operations') fixture = 'index.html';
             else if (url.pathname === '/settings/users/create') fixture = 'create.html';
             else if (url.pathname === '/settings/users') fixture = 'users.html';
-            else if (url.pathname === dayPath) {
+            else if (url.pathname === dayPath && url.searchParams.get('fragment') === 'delivery-forecast') {
+                response.setHeader('Content-Type', 'text/html');
+                response.end('<div data-live-region="delivery-forecast"><strong>€ 7,00</strong><small>1 spedizione aperta adesso</small></div>');
+                return;
+            } else if (url.pathname === dayPath) {
                 dayRequests++;
                 if (failedRange && request.headers['x-requested-with']) { failedRange = false; response.statusCode = 503; response.end('Non disponibile'); return; }
-                fixture = !url.searchParams.has('from') ? 'day-today.html' : url.searchParams.get('from') === '2026-09-17' ? 'day-same.html' : url.searchParams.get('state') === 'completed' ? 'day-completed.html' : url.searchParams.get('page') === '2' ? 'day-page2.html' : 'day-range.html';
+                fixture = ['last7', 'month', 'year'].includes(url.searchParams.get('period')) ? `day-${url.searchParams.get('period')}.html` : !url.searchParams.has('from') ? 'day-today.html' : url.searchParams.get('from') === '2026-09-17' ? 'day-same.html' : url.searchParams.get('state') === 'completed' ? 'day-completed.html' : url.searchParams.get('page') === '2' ? 'day-page2.html' : 'day-range.html';
             } else if (url.pathname === '/rider-operations/feed') { feedRequests++; response.setHeader('Content-Type', 'application/json'); response.end(readFileSync(join(temporary, 'feed.json'))); return; }
             else if (url.pathname === '/rider-operations/detail') fixture = `detail-${url.searchParams.get('zone') || 'Napoli'}.html`;
             if (fixture) { response.setHeader('Content-Type', 'text/html'); response.end(markup(fixture)); return; }
@@ -137,10 +141,25 @@ test('Rider workspace: ranges, status sorting, stable state and mobile controls'
             assert.equal(await evaluate('document.querySelector("[data-operations-filter]").value + "/" + document.querySelector("[data-operations-sort]").value'), 'all/name');
         });
 
+        await t.test('rapid periods update the displayed range, inputs and backend statistics together', async () => {
+            await viewport(1440); await navigate(dayPath);
+            for (const [mode, from, to] of [['last7', '2026-10-31', '2026-11-06'], ['month', '2026-11-01', '2026-11-06'], ['year', '2026-01-01', '2026-11-06'], ['today', '2026-11-06', '2026-11-06']]) {
+                await evaluate(`document.querySelector('[data-rider-period-link][href$="period=${mode}"]').click()`);
+                await until(`new URL(location.href).searchParams.get('period') === '${mode}' && !document.querySelector('[data-rider-day-results]').hasAttribute('aria-busy')`);
+                const shown = await evaluate(`(() => {const range = document.querySelector('[data-rider-period-range]');return {from:range.dataset.from,to:range.dataset.to,fromInput:document.querySelector('[name=from]').value,toInput:document.querySelector('[name=to]').value,caption:document.querySelector('[data-rider-day-caption]').textContent.trim(),rangeText:range.textContent.trim(),dailyNav:!!document.querySelector('.rider-day-nav')};})()`);
+                assert.equal(shown.from, from); assert.equal(shown.to, to);
+                assert.equal(shown.fromInput, from); assert.equal(shown.toInput, to);
+                assert.ok(shown.rangeText.startsWith(shown.caption));
+                assert.equal(shown.dailyNav, mode === 'today');
+                assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true);
+            }
+        });
+
         await t.test('rider date ranges, pagination, state, same-day and reset update through AJAX without reload', async () => {
             for (const width of [320, 375, 390, 430, 768, 1440]) {
                 await viewport(width); await navigate(dayPath + range);
                 assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true, `${width}: rider day fits`);
+                if (width >= 992) assert.equal(await evaluate('document.querySelector(".rider-period").getBoundingClientRect().width < document.querySelector(".rider-period").parentElement.getBoundingClientRect().width * 0.85'), true, `${width}: period card fits its controls`);
                 const bounds = await evaluate(`(() => {const buttons=[...document.querySelector('.rider-period-actions').children].map(node=>node.getBoundingClientRect());return buttons.map(node=>({x:node.x,right:node.right,y:node.y}));})()`);
                 assert.ok(bounds[1].x > bounds[0].x && Math.abs(bounds[0].y - bounds[1].y) < 2, `${width}: search is on the far right`);
                 assert.equal(await evaluate('document.querySelectorAll("[data-rider-day-filters] .action-search").length'), 1, `${width}: un solo pulsante di ricerca`);
@@ -172,6 +191,7 @@ test('Rider workspace: ranges, status sorting, stable state and mobile controls'
             assert.equal(await evaluate('window.__riderDocumentMarker'), 'retained');
             const before = dayRequests;
             await evaluate('window.dispatchEvent(new Event("ea:workspace-polled"));window.dispatchEvent(new CustomEvent("ea:workspace-updated",{detail:{kind:"order.updated"}}));'); await wait(500);
+            await until('document.querySelector(".rider-tariff-open strong").textContent === "€ 7,00"');
             assert.equal(dayRequests, before, 'rider results are excluded from global automatic HTML refresh');
         });
         assert.deepEqual(errors, [], 'no uncaught browser errors');

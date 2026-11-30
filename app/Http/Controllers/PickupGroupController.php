@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Support\PickupAgenda;
 use App\Support\PublicReferences;
+use App\Support\RecipientPrivacy;
 use App\Support\RecipientRisk;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
@@ -71,7 +72,8 @@ class PickupGroupController extends Controller
             ['query' => $query, 'summary' => $accountSummary] = $agenda->account($request->user(), $date, $referenceId, $kind);
             $orders = $agenda->orders($query, $accountSummary->orders_count, $data['page'] ?? 1, $data['per_page'] ?? 20)
                 ->appends(['date' => $date->toDateString(), 'kind' => $kind, 'per_page' => $data['per_page'] ?? 20]);
-            $recipientRisks = app(RecipientRisk::class)->forOrders($orders->getCollection());
+            RecipientPrivacy::applyAll($orders->getCollection(), $request->user());
+            $recipientRisks = app(RecipientRisk::class)->forOrders($orders->getCollection()->reject(fn (Order $order): bool => $order->recipientIsMasked()));
             if ($request->expectsJson()) {
                 return response()->json([
                     'date' => $date->toDateString(), 'account' => $accountSummary,
@@ -126,6 +128,8 @@ class PickupGroupController extends Controller
             'pickup_address' => $order->pickup_address, 'pickup_street_number' => $order->pickup_street_number, 'pickup_postal_code' => $order->pickup_postal_code, 'pickup_city' => $order->pickup_city,
             'delivery_address' => $order->delivery_address, 'delivery_street_number' => $order->delivery_street_number, 'delivery_postal_code' => $order->delivery_postal_code, 'delivery_city' => $order->delivery_city,
             'rider' => $order->rider ? ['slug' => $order->rider->slug, 'name' => $order->rider->name] : null,
+            'pickup_rider' => $order->pickupRider ? ['slug' => $order->pickupRider->slug, 'name' => $order->pickupRider->name] : null,
+            'delivery_rider' => $order->deliveryRider ? ['slug' => $order->deliveryRider->slug, 'name' => $order->deliveryRider->name] : null,
             'detail_url' => route('orders.show', $order), 'labels_url' => route('labels.index', ['ids' => [$order->slug]]),
         ];
     }

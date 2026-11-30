@@ -39,3 +39,22 @@
   .ea-app .inbox-oversight-stats { margin-left: 0; }
   .ea-app .inbox-oversight-stats li { white-space: normal; }
 }
+
+/* Regola delle chat: dove risponde l'admin e dove può soltanto leggere. */
+.ea-app .inbox-reply-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  font-size: .68rem; font-weight: 700; color: var(--ea-success); background: color-mix(in srgb, var(--ea-success) 12%, var(--ea-surface));
+}
+.ea-app .inbox-composer-area.inbox-read-only { display: flex; align-items: center; gap: 12px; color: var(--ea-muted); }
+.ea-app .inbox-read-only > .bi { flex: none; font-size: 1.25rem; color: var(--ea-info); }
+.ea-app .inbox-read-only p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+.ea-app .inbox-read-only strong { display: block; color: var(--ea-ink); }
+
+/* Conversazioni chiuse alla consegna: consultabili, con un segno discreto nell'elenco e nella chat. */
+.ea-app .inbox-closed-chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; white-space: nowrap;
+  font-size: .68rem; font-weight: 700; color: var(--ea-muted); background: var(--ea-surface-muted);
+}
+.ea-app .inbox-conversation.is-closed .identity-avatar { opacity: .6; }
+.ea-app .inbox-closed > .bi { color: var(--ea-muted); }
+.ea-app .inbox-closing-note { display: block; margin-top: 2px; color: var(--ea-warning); font-weight: 650; }

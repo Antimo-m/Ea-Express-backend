@@ -76,7 +76,7 @@ class CheckoutReview
             }
         }
         if ($order && $order->price_cents !== null && collect(['shipping_type', 'weight_kg', 'max_dimension_cm', 'delivery_city', 'delivery_postal_code', 'delivery_zone', 'delivery_address', 'delivery_province', 'delivery_region', 'parcel_count', 'packages'])->every(fn ($field) => $field === 'packages' ? ($data[$field] ?? []) == ($order->{$field} ?? []) : (in_array($field, ['weight_kg', 'max_dimension_cm'], true) ? ($data[$field] ?? null) == ($order->{$field} ?? null) : (string) ($data[$field] ?? ($field === 'shipping_type' ? 'regional' : '')) === (string) ($order->{$field} ?? '')))) {
-            return [...($order->rate_snapshot ?? []), 'available' => true, 'rate_id' => $order->shipping_rate_id, 'price_cents' => $order->price_cents, 'reason' => 'Prezzo già salvato per questa spedizione.'];
+            return [...($order->rate_snapshot ?? []), 'available' => true, 'rate_id' => $order->shipping_rate_id, 'price_cents' => $order->price_cents, 'reason' => 'Prezzo già salvato per questa spedizione.', 'saved_price' => true];
         }
 
         if ($order) {

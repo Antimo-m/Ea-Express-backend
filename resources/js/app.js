@@ -26,6 +26,8 @@ import './order-history';
 import '../css/pickup-agenda.css';
 import './pickup-agenda';
 import './order-actions';
+import '../css/logistics.css';
+import './warehouse';
 import './operational-orders';
 import './filter-toolbar';
 import './report-charts';

@@ -30,7 +30,7 @@ class DashboardDayProgressTest extends TestCase
             ->assertSee('style="--value: 75%"', false);
 
         $this->actingAs($rider)->get('/dashboard')->assertOk()
-            ->assertSee('LA TUA GIORNATA')->assertSee('Oggi <strong>3</strong> consegne completate', false)->assertSee('style="--value: 100%"', false);
+            ->assertSee('LA TUA GIORNATA')->assertSee('Oggi <strong>4</strong> consegne completate', false)->assertSee('style="--value: 100%"', false);
     }
 
     public function test_empty_day_shows_no_progress_without_dividing_by_zero(): void

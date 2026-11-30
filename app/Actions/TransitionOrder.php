@@ -2,9 +2,12 @@
 
 namespace App\Actions;
 
+use App\Custody;
+use App\LogisticsEventType;
 use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
+use App\Support\AccountingPeriod;
 use App\Support\DeliveryDeadline;
 use App\Support\Money;
 use App\Support\OperationalAssignees;
@@ -21,37 +24,53 @@ use Illuminate\Validation\ValidationException;
 
 class TransitionOrder
 {
-    public function __construct(private NotifyOrderParticipants $notify, private RecordOrderMail $mail) {}
+    public function __construct(private NotifyOrderParticipants $notify, private RecordOrderMail $mail, private RecordLogisticsEvent $history) {}
 
     /** @param array<string, mixed> $data */
     public function handle(Order $order, User $user, array $data): void
     {
         DB::transaction(function () use ($order, $user, $data) {
+            // Una spedizione a 0 € registra il proprio incasso alla consegna: il controllo contabile si blocca prima di utente e ordine.
+            $accounting = ($data['status'] ?? null) === OrderStatus::Delivered->value && Order::whereKey($order->id)->where('price_cents', 0)->exists()
+                ? AccountingPeriod::lock() : null;
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
             abort_unless($user->is_active && $user->isStaff(), 403);
             $rider = null;
+            $deliveryRider = null;
             if (($data['status'] ?? null) === OrderStatus::Accepted->value) {
                 abort_unless($user->role === UserRole::Admin, 403);
-                $rider = app(OperationalAssignees::class)->query($user)->lockForUpdate()->find($data['rider_id'] ?? 0);
+                $field = $order->usesLogistics() ? 'pickup_rider_id' : 'rider_id';
+                $rider = app(OperationalAssignees::class)->query($user)->lockForUpdate()->find($data[$field] ?? 0);
                 if (! $rider) {
-                    throw ValidationException::withMessages(['rider_id' => 'Seleziona un Rider attivo e disponibile.']);
+                    throw ValidationException::withMessages([$field => $order->usesLogistics() ? 'Seleziona un Rider di ritiro attivo e disponibile.' : 'Seleziona un Rider attivo e disponibile.']);
+                }
+                if ($order->usesLogistics() && ! empty($data['delivery_rider_id'])) {
+                    $deliveryRider = app(OperationalAssignees::class)->query($user)->lockForUpdate()->find($data['delivery_rider_id']);
+                    if (! $deliveryRider) {
+                        throw ValidationException::withMessages(['delivery_rider_id' => 'Seleziona un Rider di spedizione attivo e disponibile.']);
+                    }
                 }
             }
             $locked = Order::query()->lockForUpdate()->findOrFail($order->id);
             Gate::forUser($user)->authorize('update', $locked);
             $next = OrderStatus::from($data['status']);
+            if ($locked->usesLogistics() && $locked->version === (int) $data['version'] && $locked->isOpen() && in_array($next, [OrderStatus::InTransit, OrderStatus::OutForDelivery, OrderStatus::Delivered], true) && ! $locked->heldByDeliveryRider()) {
+                throw ValidationException::withMessages(['status' => $locked->delivery_rider_id === null
+                    ? 'Manca il Rider di spedizione: l’ordine attende l’assegnazione dell’amministrazione.'
+                    : 'Il pacco non risulta in mano al Rider di spedizione: serve prima la presa in carico.']);
+            }
             if ($locked->version !== (int) $data['version'] || ! in_array($next, $locked->allowedTransitions(), true)) {
                 throw ValidationException::withMessages(['status' => 'L’ordine è cambiato o il passaggio non è consentito. Ricarica la pagina.']);
             }
-            if ($next === OrderStatus::Cancelled && in_array($locked->status, OrderStatus::transport(), true) && $user->role !== UserRole::Admin) {
-                throw ValidationException::withMessages(['status' => 'Durante il trasporto solo l’amministrazione può annullare l’ordine. Segnala il problema all’Admin.']);
+            if ($next === OrderStatus::Cancelled && $user->role !== UserRole::Admin) {
+                throw ValidationException::withMessages(['status' => 'Solo l’amministrazione può annullare un ordine. Segnala il problema all’Admin.']);
             }
             Validator::make($data, ['estimated_at' => ['prohibited_unless:status,rescheduled', 'required_if:status,rescheduled', 'nullable', 'date_format:Y-m-d\\TH:i', 'after:'.now('Europe/Rome')->format('Y-m-d H:i:s')]])->validate();
             if (! in_array($next, [OrderStatus::Received, OrderStatus::Rejected, OrderStatus::Cancelled, OrderStatus::DeliveryIssue], true)) {
                 if ($next !== OrderStatus::Accepted || $locked->pricing_version === 1) {
                     app(OrderPrice::class)->assertApproved($locked, $next === OrderStatus::Accepted, allowUnpricedLegacy: true);
                 }
-                if ($next !== OrderStatus::Accepted && $locked->pricing_version === 1) {
+                if ($next !== OrderStatus::Accepted && ($locked->pricing_version === 1 || $locked->usesLogistics())) {
                     abort_unless($locked->rider_id !== null, 409, 'Assegna prima un Rider.');
                 }
             }
@@ -64,9 +83,15 @@ class TransitionOrder
             if ($locked->shipping_type === 'external' && $next === OrderStatus::Delivered) {
                 $locked->carrier_status = 'delivered';
             }
+            $logistics = RecordLogisticsEvent::snapshot($locked);
+            $operatingRider = $locked->rider_id;
             if ($next === OrderStatus::Accepted) {
                 $beforeAssignment = $locked->only(['rider_id', 'assigned_by', 'assigned_at']);
                 $locked->rider_id = $rider->id;
+                if ($locked->usesLogistics()) {
+                    app(AssignOrderRider::class)->initial($user, $locked, $rider, $deliveryRider);
+                }
+                $operatingRider = $rider->id;
                 $locked->assigned_by = $user->id;
                 $locked->assigned_at = now();
                 app(RecordEconomicAudit::class)->handle($user, $locked, 'rider.assigned', $beforeAssignment, $locked->only(['rider_id', 'assigned_by', 'assigned_at']));
@@ -95,6 +120,9 @@ class TransitionOrder
             if ($next === OrderStatus::Delivered) {
                 $locked->delivered_at = now();
             }
+            if ($locked->usesLogistics()) {
+                $this->moveCustody($locked, $next);
+            }
             $previousEstimate = $locked->estimated_at?->toIso8601String();
             $previousDeadline = $next === OrderStatus::Rescheduled ? app(DeliveryDeadline::class)->forOrder($locked)['at'] : null;
             if ($next === OrderStatus::Rescheduled) {
@@ -111,16 +139,66 @@ class TransitionOrder
                 }
                 app(RecipientRisk::class)->record($locked, $user);
             }
+            if ($next === OrderStatus::Cancelled && ($data['cancellation_reason'] ?? null) === 'recipient') {
+                app(RecipientRisk::class)->record($locked, $user, 'recipient_cancelled');
+            }
             // Il motivo di una sospensione è scritto per il cliente: lo vede nel portale e nella pagina di tracking.
             $publicNote = $data['public_note'] ?? ($next === OrderStatus::DeliveryIssue && filled($data['note'] ?? null) ? Str::limit($data['note'], 500, '…') : null);
             $locked->status = $next;
+            if ($next === OrderStatus::Delivered && $accounting?->isOpen(now())) {
+                app(ManageReceipt::class)->registerZero($user, $locked);
+            }
             $locked->version++;
             $locked->save();
-            $locked->events()->create(['rider_id' => $locked->rider_id, 'operational_zone' => app(RiderOperations::class)->zone($locked), 'user_id' => $user->id, 'status' => $next, 'note' => $data['note'] ?? null, 'public_note' => $publicNote, 'schedule_change' => $next === OrderStatus::Rescheduled ? ['before' => ['estimated_at' => $previousEstimate, 'deadline_at' => $previousDeadline], 'after' => ['estimated_at' => $locked->estimated_at->toIso8601String()]] : null]);
+            if ($locked->usesLogistics()) {
+                $this->recordLogistics($locked, $user, $next, $logistics, $operatingRider, $data);
+            }
+            $locked->events()->create(['rider_id' => $operatingRider, 'operational_zone' => app(RiderOperations::class)->zone($locked), 'user_id' => $user->id, 'status' => $next, 'note' => $data['note'] ?? null, 'public_note' => $publicNote, 'schedule_change' => $next === OrderStatus::Rescheduled ? ['before' => ['estimated_at' => $previousEstimate, 'deadline_at' => $previousDeadline], 'after' => ['estimated_at' => $locked->estimated_at->toIso8601String()]] : null]);
             if ($next === OrderStatus::Delivered) {
                 $this->mail->handle($locked, 'delivered');
             }
             $this->notify->handle($locked, $next === OrderStatus::DeliveryIssue && $publicNote ? Str::limit($next->label().': '.$publicNote, 160, '…') : $next->label(), $user->id);
         }, 3);
+    }
+
+    /** Effetti fisici del passaggio: il pacco si sposta solo con il ritiro e con la consegna. */
+    private function moveCustody(Order $order, OrderStatus $next): void
+    {
+        if ($next === OrderStatus::PickedUp) {
+            $order->custody = Custody::Rider;
+            $order->custody_rider_id = $order->pickup_rider_id;
+            $order->picked_up_at = now();
+        } elseif ($next === OrderStatus::InTransit) {
+            $order->dispatched_at = now();
+        } elseif ($next === OrderStatus::Delivered) {
+            $order->custody = Custody::Recipient;
+            $order->custody_rider_id = null;
+        } elseif ($next === OrderStatus::Cancelled && $order->picked_up_at !== null) {
+            // L'annullamento commerciale non sposta il pacco: resta dov'è finché non viene restituito.
+            $order->rider_id = null;
+            $order->dispatched_at = null;
+        }
+    }
+
+    /**
+     * @param  array{status_before: string, custody_before: ?string, custody_rider_before_id: ?int}  $before
+     * @param  array<string, mixed>  $data
+     */
+    private function recordLogistics(Order $order, User $user, OrderStatus $next, array $before, ?int $riderId, array $data): void
+    {
+        $type = match ($next) {
+            OrderStatus::PickedUp => LogisticsEventType::PickedUp,
+            OrderStatus::InTransit => LogisticsEventType::Departed,
+            OrderStatus::Delivered => LogisticsEventType::Delivered,
+            OrderStatus::Cancelled => LogisticsEventType::Cancelled,
+            default => null,
+        };
+        if ($type) {
+            $this->history->handle($order, $user, $type, $before, $riderId, reason: $next === OrderStatus::Cancelled ? ($data['note'] ?? null) : null);
+        }
+        if ($next === OrderStatus::Cancelled && $order->picked_up_at !== null) {
+            $cause = in_array($data['cancellation_reason'] ?? null, ['store', 'recipient'], true) ? $data['cancellation_reason'] : 'other';
+            app(ManageOrderReturn::class)->open($user, $order, $cause, (string) ($data['note'] ?? ''), $before);
+        }
     }
 }

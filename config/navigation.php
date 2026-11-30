@@ -6,6 +6,7 @@ return [
         ['label' => 'Agenda ritiri', 'route' => 'pickups.index', 'active' => 'pickups.*', 'icon' => 'calendar2-week'],
         ['label' => 'Ordini in entrata', 'route' => 'orders.incoming', 'icon' => 'inbox', 'admin' => true],
         ['label' => 'Spedizioni in corso', 'route' => 'orders.in-progress', 'icon' => 'truck'],
+        ['label' => 'Magazzino', 'route' => 'warehouse.index', 'active' => 'warehouse.*', 'icon' => 'house-door', 'admin' => true],
         ['label' => 'Storico ordini', 'route' => 'orders.history', 'icon' => 'clock-history'],
         ['label' => 'La mia pagina operativa', 'route' => 'rider-operations.mine', 'icon' => 'speedometer2', 'rider' => true],
     ],

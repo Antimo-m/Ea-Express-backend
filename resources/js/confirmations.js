@@ -18,12 +18,14 @@ export function confirmAction({ name, action = 'Elimina', description = '', clos
     const destructive = /annull|elimina|rifiut|revoca|disattiv|disabil|storn|rimuov|archivi/iu.test(action);
     confirm.classList.toggle('action-delete', destructive);
     confirm.classList.toggle('action-confirm', !destructive);
-    confirm.classList.add('action-with-text');
+    confirm.classList.toggle('action-with-text', destructive);
     confirm.replaceChildren();
     // Disabilitare o revocare non equivale a eliminare: icone diverse dal cestino.
     const iconName = /disabil/iu.test(action) ? 'person-slash' : /disattiv/iu.test(action) ? 'toggle-off' : /revoca/iu.test(action) ? 'box-arrow-right' : destructive ? 'trash3' : 'check-lg';
     const icon = document.createElement('i'); icon.className = `bi bi-${iconName}`; icon.setAttribute('aria-hidden', 'true');
-    const text = document.createElement('span'); text.textContent = action; confirm.append(icon, text);
+    confirm.append(icon);
+    // Conferma ordinaria: solo l'icona, come in tutto il gestionale. Il testo resta sulle azioni distruttive.
+    if (destructive) { const text = document.createElement('span'); text.textContent = action; confirm.append(text); }
     // «Torna indietro» sempre a sinistra, l'azione (anche distruttiva) sempre a destra.
     confirm.parentElement.append(confirm);
     const label = action;

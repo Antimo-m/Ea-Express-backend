@@ -10,17 +10,44 @@ use App\Support\StaffAuthentication;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Foundation\Vite;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Symfony\Component\HttpFoundation\Request;
 
 abstract class TestCase extends BaseTestCase
 {
+    /** Database MySQL ammessi dai test: mai quello di sviluppo e mai un server remoto. */
+    private const string TestDatabases = '/\Aea_(logistics_test|logistics_perf|launch_test_[a-f0-9]{16}|baseline_[a-z0-9_]{1,40})\z/';
+
     protected function setUp(): void
     {
         parent::setUp();
 
         if ($directory = getenv('EA_UI_FIXTURE_DIR')) {
             $this->app->make(Vite::class)->useHotFile($directory.'/vite.hot');
+        }
+    }
+
+    /** Il controllo precede RefreshDatabase, che migra e svuota il database. */
+    protected function setUpTraits()
+    {
+        $this->assertIsolatedDatabase();
+
+        return parent::setUpTraits();
+    }
+
+    /**
+     * Verifica la connessione realmente configurata, non solo APP_ENV: una suite con migrazioni e svuotamenti non deve
+     * mai raggiungere la produzione o il database di sviluppo.
+     */
+    public static function assertIsolatedDatabase(): void
+    {
+        $connection = DB::connection()->getConfig();
+        $isolated = $connection['driver'] === 'sqlite'
+            ? $connection['database'] === ':memory:'
+            : in_array($connection['host'], ['127.0.0.1', 'localhost', '::1'], true) && preg_match(self::TestDatabases, (string) $connection['database']) === 1;
+        if (! $isolated || app()->environment('production')) {
+            throw new \RuntimeException('Test interrotti: la connessione al database non è isolata.');
         }
     }
 

@@ -34,7 +34,7 @@ class RecipientRisk
         return ['recipient_risk_profile_id' => $profile->id, ...$keys, 'recipient' => $recipient];
     }
 
-    public function record(Order $order, User $actor): void
+    public function record(Order $order, User $actor, string $reason = 'recipient_absent'): void
     {
         if (RecipientIncident::where('order_id', $order->id)->exists()) {
             return;
@@ -42,7 +42,7 @@ class RecipientRisk
         $incident = RecipientIncident::create([
             ...$this->identity($order->only(RecipientIdentity::Fields)),
             'order_id' => $order->id, 'recorded_by' => $actor->id,
-            'reason' => 'recipient_absent', 'occurred_at' => now(),
+            'reason' => $reason, 'occurred_at' => now(),
         ]);
         app(RecordEconomicAudit::class)->handle($actor, $incident, 'recipient_incident.created', null, $incident->toArray());
     }

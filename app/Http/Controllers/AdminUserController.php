@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
 use App\Support\RiderActivation;
+use App\Support\RiderWorkload;
 use App\UserRole;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,10 +33,11 @@ class AdminUserController extends Controller
                 'active_orders_count' => Order::selectRaw('count(*)')->whereColumn('rider_id', 'users.id')->whereNotIn('status', OrderStatus::closed()),
                 'delivered_count' => Order::selectRaw('count(*)')->whereColumn('rider_id', 'users.id')->where('status', OrderStatus::Delivered),
             ])->orderBy('name')->orderBy('id')->paginate(20);
+        $workload = app(RiderWorkload::class)->counts($users->modelKeys());
         $destinations = Order::query()->whereIn('rider_id', $users->modelKeys())->whereNotIn('status', OrderStatus::closed())
             ->select(['rider_id', 'delivery_city'])->selectRaw('count(*) as total')->groupBy('rider_id', 'delivery_city')->orderByDesc('total')->orderBy('delivery_city')->get()->groupBy('rider_id');
 
-        return view('settings.users', compact('users', 'destinations'));
+        return view('settings.users', compact('users', 'destinations', 'workload'));
     }
 
     public function create(): View
@@ -83,7 +85,7 @@ class AdminUserController extends Controller
         DB::transaction(function () use ($user, $data, $request) {
             $target = User::query()->lockForUpdate()->findOrFail($user->id);
             Gate::authorize('update', $target);
-            if ($data['action'] === 'deactivate' && Order::where('rider_id', $target->id)->whereNotIn('status', OrderStatus::closed())->exists()) {
+            if ($data['action'] === 'deactivate' && (Order::where('rider_id', $target->id)->whereNotIn('status', OrderStatus::closed())->exists() || app(RiderWorkload::class)->exists($target->id))) {
                 throw ValidationException::withMessages(['action' => 'Il rider ha spedizioni attive: completale prima di disabilitare l’account.']);
             }
             $before = $target->only(['is_active', 'email_verified_at']);

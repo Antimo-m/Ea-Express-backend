@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Order;
 use App\Models\User;
 use App\Rules\ValidPhoneNumber;
 use App\Support\BookingRules;
@@ -61,9 +62,22 @@ class StoreOrderRequest extends FormRequest
                 }
             }
             $this->merge($location);
+            $mismatch = $this->keepsDestination() ? null : ShippingQuote::serviceMismatch($this->input('shipping_type') ?? 'regional', $place);
+            if ($mismatch) {
+                $this->locationErrors = ['shipping_type' => [$mismatch]];
+            }
         } catch (ValidationException $exception) {
             $this->locationErrors = $exception->errors();
         }
+    }
+
+    /** Una richiesta già creata con questi dati resta modificabile: il controllo sul servizio vale per le nuove destinazioni. */
+    private function keepsDestination(): bool
+    {
+        $order = $this->route('order');
+
+        return $order instanceof Order && $order->shipping_type === ($this->input('shipping_type') ?? 'regional')
+            && $order->delivery_city === $this->input('delivery_city') && $order->delivery_postal_code === $this->input('delivery_postal_code');
     }
 
     public function validated(mixed $key = null, mixed $default = null): mixed

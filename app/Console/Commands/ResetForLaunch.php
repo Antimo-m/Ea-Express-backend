@@ -21,7 +21,7 @@ class ResetForLaunch extends Command
     public const array Cleared = [
         'payment_entries', 'receipt_reversals', 'receipt_declarations', 'expenses', 'pending_settlements', 'pending_accounts',
         'financial_movements', 'shipping_price_proposals', 'recipient_incidents', 'recipient_risk_profiles',
-        'order_events', 'order_messages', 'order_mail_deliveries', 'pickup_reminder_orders', 'pickup_reminder_deliveries', 'rider_gps_samples',
+        'logistics_events', 'order_returns', 'order_events', 'order_messages', 'order_mail_deliveries', 'pickup_reminder_orders', 'pickup_reminder_deliveries', 'rider_gps_samples',
         'orders', 'economic_audits', 'notifications', 'sender_addresses', 'trusted_rider_devices', 'rider_activation_tokens',
         'password_reset_tokens', 'sessions', 'cache', 'cache_locks', 'jobs', 'failed_jobs', 'job_batches', 'users',
     ];

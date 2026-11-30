@@ -4,6 +4,6 @@
 <x-dashboard.day-progress :counts="$dayProgress" :date="$today" personal />
 <nav class="quick-links" aria-label="Accessi operativi"><a href="{{ route('pickups.index') }}">Ritiri assegnati</a><a href="{{ route('orders.in-progress') }}">Spedizioni in corso</a><a href="{{ route('messages.index') }}">Messaggi</a></nav>
 
-<section class="surface operations-section rider-next-shipments" data-live-region="shipments"><h2 class="h4 rider-next-title">Prossime spedizioni</h2>@forelse($shipments as $order)<x-orders.row :recipient-risk="$recipientRisks[$order->id] ?? null" :order="$order" />@empty<div class="surface p-4"><h3 class="h5">Nessuna spedizione assegnata</h3><p class="text-secondary">Le richieste compariranno dopo la presa in carico e l’assegnazione da parte di un amministratore.</p></div>@endforelse</section>
+<section class="surface operations-section rider-next-shipments" data-live-region="shipments"><h2 class="h4 rider-next-title">Prossime spedizioni</h2>@if($shipments->isNotEmpty())<div class="dashboard-order-previews">@foreach($shipments as $order)<x-orders.dashboard-preview :order="$order" :recipient-risk="$recipientRisks[$order->id] ?? null" rider-view />@endforeach</div>@else<div class="surface p-4"><h3 class="h5">Nessuna spedizione assegnata</h3><p class="text-secondary">Le richieste compariranno dopo la presa in carico e l’assegnazione da parte di un amministratore.</p></div>@endif</section>
 </div>
 </x-app-layout>

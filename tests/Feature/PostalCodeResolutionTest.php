@@ -42,14 +42,14 @@ class PostalCodeResolutionTest extends TestCase
 
     public function test_multicap_municipalities_need_an_explicit_valid_cap_unless_the_listino_identifies_a_zone(): void
     {
-        ShippingRate::factory()->create(['city' => 'Torino', 'city_key' => 'torino', 'postal_code' => null, 'price_cents' => 500]);
+        ShippingRate::factory()->create(['city' => 'Napoli', 'city_key' => 'napoli', 'postal_code' => null, 'price_cents' => 500]);
         $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
-        $this->getJson('/rates/quote?city=Torino')->assertOk()->assertJsonPath('available', false);
-        $this->getJson('/rates/quote?city=Torino&postal_code=10121')->assertOk()->assertJsonPath('available', true);
-        $this->getJson('/rates/quote?city=Torino&postal_code=10100')->assertOk()->assertJsonPath('available', false);
-        ShippingRate::factory()->create(['city' => 'Torino', 'city_key' => 'torino', 'postal_code' => '10122', 'zone' => 'centro', 'price_cents' => 600]);
-        $this->getJson('/rates/quote?city=Torino&zone=centro')->assertOk()->assertJsonPath('available', false);
-        $this->getJson('/rates/quote?city=Torino&zone=centro&postal_code=10122')->assertOk()->assertJsonPath('price_cents', 600);
+        $this->getJson('/rates/quote?city=Napoli')->assertOk()->assertJsonPath('available', false);
+        $this->getJson('/rates/quote?city=Napoli&postal_code=80121')->assertOk()->assertJsonPath('available', true);
+        $this->getJson('/rates/quote?city=Napoli&postal_code=80100')->assertOk()->assertJsonPath('available', false);
+        ShippingRate::factory()->create(['city' => 'Napoli', 'city_key' => 'napoli', 'postal_code' => '80122', 'zone' => 'centro', 'price_cents' => 600]);
+        $this->getJson('/rates/quote?city=Napoli&zone=centro')->assertOk()->assertJsonPath('available', false);
+        $this->getJson('/rates/quote?city=Napoli&zone=centro&postal_code=80122')->assertOk()->assertJsonPath('price_cents', 600);
     }
 
     public function test_homonyms_require_province_and_unknown_or_mismatched_localities_are_not_guessed(): void

@@ -30,7 +30,7 @@ class CustomerOrderController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = app(CustomerOrderSelection::class)->query($request)->withDisplayIdentity()->withReceiptStatus()->with('rider')
+        $query = app(CustomerOrderSelection::class)->query($request)->withDisplayIdentity()->withReceiptStatus()->withRiders()
             ->withCount(['messages', 'messages as unread_messages_count' => fn ($q) => $q->whereNotNull('user_id')->whereNull('read_at')]);
 
         return CustomerOrderResource::collection($query->latest()->orderByDesc('id')->paginate(12)->withQueryString());
@@ -40,7 +40,7 @@ class CustomerOrderController extends Controller
     {
         $this->authorizeOwner($request, $order);
 
-        return new CustomerOrderResource($order->load(['customer:id,slug,name', 'creator:id,slug,name', 'rider', 'priceProposals' => fn ($q) => $q->latest(), 'events' => fn ($q) => $q->whereNull('delay_action')->orderBy('id')]));
+        return new CustomerOrderResource($order->loadCount('messages')->load(['customer:id,slug,name', 'creator:id,slug,name', 'rider', 'pickupRider:id,slug,name', 'deliveryRider:id,slug,name', 'priceProposals' => fn ($q) => $q->latest(), 'events' => fn ($q) => $q->whereNull('delay_action')->orderBy('id')]));
     }
 
     public function review(CustomerOrderRequest $request, CheckoutReview $review, ?Order $order = null): JsonResponse
@@ -82,7 +82,8 @@ class CustomerOrderController extends Controller
             if ($scheduleChange) {
                 $locked->pickup_reminded_on = null;
             }
-            if ($locked->price_cents === null || $locked->isDirty(['shipping_type', 'weight_kg', 'max_dimension_cm', 'delivery_city', 'delivery_postal_code', 'delivery_zone', 'delivery_address', 'delivery_province', 'delivery_region', 'parcel_count', 'packages'])) {
+            // Il prezzo già salvato sull'ordine non si ricalcola dal listino se tratta e misure non sono cambiate.
+            if (! ($review['quote']['saved_price'] ?? false) && ($locked->price_cents === null || $locked->isDirty(['shipping_type', 'weight_kg', 'max_dimension_cm', 'delivery_city', 'delivery_postal_code', 'delivery_zone', 'delivery_address', 'delivery_province', 'delivery_region', 'parcel_count', 'packages']))) {
                 $before = $locked->rate_snapshot;
                 app(ShippingQuote::class)->apply($locked, $review['quote']);
                 $locked->price_cents = $review['quote']['price_cents'];

@@ -2,10 +2,12 @@
 
 namespace App\Models;
 
+use App\Custody;
 use App\OrderStatus;
 use App\Support\HasPublicSlug;
 use App\Support\ReceiptLedger;
 use App\UserRole;
+use Carbon\CarbonInterface;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -17,11 +19,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 #[Fillable(['shipping_type', 'delivery_province', 'delivery_region', 'weight_kg', 'max_dimension_cm', 'delivery_zone', 'pickup_street_number', 'pickup_postal_code', 'delivery_street_number', 'delivery_postal_code', 'package_type', 'package_description', 'packages', 'store_name', 'contact_email', 'recipient_name', 'recipient_phone', 'pickup_address', 'pickup_city', 'delivery_address', 'delivery_city', 'pickup_date', 'pickup_from', 'pickup_to', 'delivery_window', 'parcel_count', 'content_description', 'category', 'urgency', 'notes', 'customer_notes', 'sender_type', 'business_type', 'business_description'])]
 #[Hidden(['delay_reported_at', 'delay_reported_by', 'gps_session_id', 'pickup_point', 'delivery_point', 'tracking_token', 'conversation_token', 'carrier_cost_cents'])]
 class Order extends Model
 {
+    /** Flusso con Rider di ritiro e Rider di spedizione; NULL indica il flusso precedente con un solo Rider. */
+    public const int LogisticsVersion = 1;
+
     public const RiderLockedMessage = 'Il pacco è già stato ritirato: il Rider assegnato non può più essere cambiato.';
 
     /** @use HasFactory<OrderFactory> */
@@ -29,11 +35,23 @@ class Order extends Model
 
     use HasPublicSlug;
 
+    /** Dati del destinatario sostituiti nella sola copia in memoria: l'istanza non può essere salvata. */
+    private bool $recipientMasked = false;
+
     protected $attributes = ['version' => 1, 'shipping_type' => 'regional', 'carrier_cost_cents' => 0];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $order): void {
+            if ($order->recipientMasked) {
+                throw new LogicException('Un ordine con i dati del destinatario oscurati serve solo per la visualizzazione.');
+            }
+        });
+    }
 
     protected function casts(): array
     {
-        return ['delay_reported_at' => 'datetime', 'pickup_point' => 'array', 'delivery_point' => 'array', 'assigned_at' => 'datetime', 'carrier_cost_cents' => 'integer', 'carrier_handed_at' => 'datetime', 'estimated_delivery_from' => 'date', 'estimated_delivery_to' => 'date', 'weight_kg' => 'decimal:2', 'max_dimension_cm' => 'decimal:2', 'pickup_reminded_on' => 'date', 'receipt_voided_at' => 'datetime', 'pricing_version' => 'integer', 'quoted_price_cents' => 'integer', 'rate_snapshot' => 'array', 'payment_proposed_at' => 'datetime', 'payment_confirmed_at' => 'datetime', 'packages' => 'array', 'conversation_expires_at' => 'datetime', 'status' => OrderStatus::class, 'pickup_date' => 'date', 'rejected_at' => 'datetime', 'tracking_started_at' => 'datetime', 'delivered_at' => 'datetime', 'paid_at' => 'datetime', 'estimated_at' => 'datetime', 'price_cents' => 'integer', 'parcel_value_cents' => 'integer', 'version' => 'integer'];
+        return ['logistics_version' => 'integer', 'custody' => Custody::class, 'picked_up_at' => 'datetime', 'warehoused_at' => 'datetime', 'dispatched_at' => 'datetime', 'delay_reported_at' => 'datetime', 'pickup_point' => 'array', 'delivery_point' => 'array', 'assigned_at' => 'datetime', 'carrier_cost_cents' => 'integer', 'carrier_handed_at' => 'datetime', 'estimated_delivery_from' => 'date', 'estimated_delivery_to' => 'date', 'weight_kg' => 'decimal:2', 'max_dimension_cm' => 'decimal:2', 'pickup_reminded_on' => 'date', 'receipt_voided_at' => 'datetime', 'pricing_version' => 'integer', 'quoted_price_cents' => 'integer', 'rate_snapshot' => 'array', 'payment_proposed_at' => 'datetime', 'payment_confirmed_at' => 'datetime', 'packages' => 'array', 'conversation_expires_at' => 'datetime', 'status' => OrderStatus::class, 'pickup_date' => 'date', 'rejected_at' => 'datetime', 'tracking_started_at' => 'datetime', 'delivered_at' => 'datetime', 'paid_at' => 'datetime', 'estimated_at' => 'datetime', 'price_cents' => 'integer', 'parcel_value_cents' => 'integer', 'version' => 'integer'];
     }
 
     /** @return array{state: string, label: string, paid_at: ?string, amount_cents: int, remaining_cents: ?int} */
@@ -50,7 +68,7 @@ class Order extends Model
             (bool) $this->refunded && (int) $this->receipt_cash_cents <= 0 && $net === 0 => 'refunded',
             $this->receipt_voided_at !== null => 'voided',
             $net > 0 && $remaining > 0 => 'partial',
-            $net > 0 => 'paid',
+            $net > 0, $this->price_cents === 0 && $this->paid_at !== null => 'paid',
             default => 'unrecorded',
         };
 
@@ -124,7 +142,8 @@ class Order extends Model
         if ($this->pricing_version !== 1) {
             return ['label' => $this->priceLabel(), 'tone' => $this->priceTone(), 'agreed_price_cents' => $this->price_cents];
         }
-        $acceptedByRider = $this->rider_id !== null && ! in_array($this->status, [OrderStatus::Received, OrderStatus::Rejected], true);
+        // In magazzino o durante una sostituzione nessun Rider può operare: vale comunque l'assegnazione già registrata.
+        $acceptedByRider = ($this->rider_id !== null || $this->assigned_at !== null) && ! in_array($this->status, [OrderStatus::Received, OrderStatus::Rejected], true);
 
         return match (true) {
             $this->price_state === 'awaiting_customer' => ['label' => 'Nuova proposta', 'tone' => 'blue', 'agreed_price_cents' => null],
@@ -194,6 +213,31 @@ class Order extends Model
         return $this->belongsTo(User::class, 'rider_id');
     }
 
+    public function pickupRider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'pickup_rider_id');
+    }
+
+    public function deliveryRider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivery_rider_id');
+    }
+
+    public function custodyRider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'custody_rider_id');
+    }
+
+    public function logisticsEvents(): HasMany
+    {
+        return $this->hasMany(LogisticsEvent::class);
+    }
+
+    public function orderReturn(): HasOne
+    {
+        return $this->hasOne(OrderReturn::class);
+    }
+
     public function events(): HasMany
     {
         return $this->hasMany(OrderEvent::class);
@@ -246,12 +290,157 @@ class Order extends Model
 
             return;
         }
-        $query->where('rider_id', $user->id)->whereNotIn('status', [OrderStatus::Received, OrderStatus::Rejected]);
+        $query->where(fn (Builder $orders) => $orders
+            ->where(fn (Builder $operating) => $operating->where('orders.rider_id', $user->id)->whereNotIn('orders.status', [OrderStatus::Received, OrderStatus::Rejected]))
+            ->orWhere(fn (Builder $awaiting) => $awaiting->awaitingCollectionBy($user->id)));
+    }
+
+    /**
+     * Pacchi già ritirati che il Rider di spedizione deve ancora prendere in carico: dal magazzino oppure dal Rider
+     * precedente dopo una sostituzione. Finché non conferma nessuno può far avanzare l'ordine.
+     */
+    #[Scope]
+    protected function awaitingCollectionBy(Builder $query, int $riderId): void
+    {
+        $query->where('orders.delivery_rider_id', $riderId)->whereNull('orders.rider_id')
+            ->whereIn('orders.custody', [Custody::Warehouse, Custody::Rider])->whereNotIn('orders.status', [...OrderStatus::closed(), OrderStatus::Received->value]);
+    }
+
+    /** Pacchi fisicamente in magazzino, compresi quelli di ordini annullati in attesa di restituzione. */
+    #[Scope]
+    protected function inWarehouse(Builder $query): void
+    {
+        $query->where('orders.custody', Custody::Warehouse);
+    }
+
+    /** Pacchi in custodia di un Rider che non può più operare: vanno recuperati o passati al nuovo incaricato. */
+    #[Scope]
+    protected function toRecover(Builder $query): void
+    {
+        $query->where('orders.custody', Custody::Rider)->whereNull('orders.rider_id')->whereNotIn('orders.status', OrderStatus::closed());
+    }
+
+    #[Scope]
+    protected function withRiders(Builder $query): void
+    {
+        $query->with(['rider:id,slug,name', 'pickupRider:id,slug,name', 'deliveryRider:id,slug,name']);
+    }
+
+    /** Riferimento mostrato al cliente: resta stabile anche mentre il pacco attende in magazzino. */
+    public function customerRider(): ?User
+    {
+        return $this->rider ?? ($this->usesLogistics() ? $this->deliveryRider ?? $this->pickupRider : null);
+    }
+
+    /** Chi segue l'ordine e può scrivere adesso al cliente: se manca, risponde l'amministrazione. */
+    public function respondingRider(): ?User
+    {
+        $rider = $this->loadMissing('rider')->rider;
+
+        return $rider?->can('update', $this) ? $rider : null;
+    }
+
+    public function usesLogistics(): bool
+    {
+        return $this->logistics_version !== null;
+    }
+
+    /** Minuti dopo la consegna in cui una conversazione già avviata resta scrivibile, per gli ultimi chiarimenti. */
+    public const int ConversationGraceMinutes = 30;
+
+    /**
+     * La conversazione con il cliente si chiude alla consegna: una chat già avviata resta scrivibile per
+     * ConversationGraceMinutes, poi diventa di sola lettura; dopo la consegna non se ne può avviare una nuova.
+     * Stato e ora di consegna sono la sola fonte, così gli ordini già consegnati risultano chiusi senza migrare i dati.
+     */
+    public function acceptsMessages(): bool
+    {
+        if ($this->status !== OrderStatus::Delivered) {
+            return true;
+        }
+
+        return $this->conversationClosesAt()?->isFuture() === true && $this->hasMessages();
+    }
+
+    /** Quando una chat avviata smette di accettare messaggi (null se l'ordine non è consegnato o manca l'ora). */
+    public function conversationClosesAt(): ?CarbonInterface
+    {
+        return $this->status === OrderStatus::Delivered ? $this->delivered_at?->copy()->addMinutes(self::ConversationGraceMinutes) : null;
+    }
+
+    /** Usa il conteggio già caricato dagli elenchi, altrimenti una sola EXISTS servita dall'indice. */
+    private function hasMessages(): bool
+    {
+        $attributes = $this->getAttributes();
+
+        return match (true) {
+            array_key_exists('messages_count', $attributes) => (int) $attributes['messages_count'] > 0,
+            array_key_exists('messages_exists', $attributes) => (bool) $attributes['messages_exists'],
+            default => $this->messages()->exists(),
+        };
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->status !== OrderStatus::Received && ! in_array($this->status->value, OrderStatus::closed(), true);
+    }
+
+    /** Il pacco è in mano al Rider di spedizione, che è anche l'unico a poter operare. */
+    public function heldByDeliveryRider(): bool
+    {
+        return $this->custody === Custody::Rider && $this->custody_rider_id !== null
+            && $this->custody_rider_id === $this->delivery_rider_id && $this->rider_id === $this->custody_rider_id;
+    }
+
+    public function awaitingCollection(): bool
+    {
+        return $this->usesLogistics() && $this->isOpen() && $this->rider_id === null && $this->delivery_rider_id !== null
+            && in_array($this->custody, [Custody::Warehouse, Custody::Rider], true);
+    }
+
+    /** Il pacco è in mano a un Rider e non è già in consegna (salvo che vada recuperato): può essere depositato in magazzino. */
+    public function depositable(): bool
+    {
+        return $this->usesLogistics() && $this->isOpen() && $this->custody === Custody::Rider
+            && ($this->rider_id === null || in_array($this->status, [OrderStatus::PickedUp, OrderStatus::InTransit, OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue, OrderStatus::Rescheduled], true));
+    }
+
+    public function pickupRiderReassignable(): bool
+    {
+        return $this->usesLogistics() && $this->isOpen() && $this->custody === Custody::Sender;
+    }
+
+    /** Il Rider incaricato del solo ritiro porta il pacco in magazzino e non riceve i dati del destinatario. */
+    public function recipientVisibleTo(User $user): bool
+    {
+        return $user->role === UserRole::Admin || ! $this->usesLogistics() || $this->delivery_rider_id === $user->id;
+    }
+
+    /** Copia di sola lettura senza dati personali del destinatario né indicazioni per la consegna. */
+    public function maskRecipient(): static
+    {
+        $this->recipientMasked = true;
+        $this->setRawAttributes([...$this->getAttributes(),
+            'recipient_name' => 'Magazzino', 'recipient_phone' => null, 'delivery_address' => 'Magazzino', 'delivery_street_number' => null, 'delivery_postal_code' => null,
+            'delivery_city' => null, 'delivery_zone' => null, 'delivery_province' => null, 'delivery_region' => null, 'delivery_window' => null,
+            'customer_notes' => null, 'notes' => null, 'delivery_point' => null, 'tracking_token' => null, 'conversation_token' => null,
+        ], true);
+        $this->unsetRelation('deliveryEvent');
+
+        return $this;
+    }
+
+    public function recipientIsMasked(): bool
+    {
+        return $this->recipientMasked;
     }
 
     /** @return list<OrderStatus> */
     public function allowedTransitions(): array
     {
+        if ($this->usesLogistics()) {
+            return $this->logisticsTransitions();
+        }
         if ($this->status === OrderStatus::Rescheduled) {
             $pickedUp = $this->events()->where('status', OrderStatus::PickedUp)->exists();
 
@@ -262,11 +451,46 @@ class Order extends Model
     }
 
     /**
+     * Passaggi del nuovo flusso: dopo il ritiro si avanza soltanto con il pacco in mano al Rider di spedizione.
+     * Deposito e presa in carico non sono stati dell'ordine: si registrano con MoveCustody.
+     *
+     * @return list<OrderStatus>
+     */
+    private function logisticsTransitions(): array
+    {
+        $held = $this->heldByDeliveryRider();
+        $operating = $this->rider_id !== null;
+
+        return match ($this->status) {
+            OrderStatus::Received => [OrderStatus::Accepted, OrderStatus::Rejected],
+            OrderStatus::Accepted => [OrderStatus::RiderArriving, OrderStatus::Cancelled],
+            OrderStatus::RiderArriving => [OrderStatus::PickedUp, OrderStatus::DeliveryIssue, OrderStatus::Cancelled],
+            OrderStatus::PickedUp => [...($held ? [OrderStatus::InTransit] : []), ...($operating ? [OrderStatus::DeliveryIssue] : []), OrderStatus::Cancelled],
+            OrderStatus::InTransit => [...($held ? [OrderStatus::OutForDelivery, OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue] : []), OrderStatus::Cancelled],
+            OrderStatus::OutForDelivery => [...($held ? [OrderStatus::Delivered, OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue] : []), OrderStatus::Cancelled],
+            OrderStatus::DeliveryAttempted, OrderStatus::DeliveryIssue => [...($operating ? [OrderStatus::Rescheduled] : []), OrderStatus::Cancelled],
+            OrderStatus::Rescheduled => [
+                ...($this->picked_up_at === null ? [OrderStatus::RiderArriving] : ($held ? [$this->dispatched_at ? OrderStatus::OutForDelivery : OrderStatus::InTransit] : [])),
+                ...($operating ? [OrderStatus::DeliveryIssue] : []), OrderStatus::Cancelled,
+            ],
+            OrderStatus::Rejected => [OrderStatus::Received],
+            default => [],
+        };
+    }
+
+    /**
      * The rider can be changed only until the parcel has been collected ("Rider in arrivo" is the last allowed step).
      */
     public function riderReassignable(): bool
     {
-        if ($this->status === OrderStatus::Received || in_array($this->status->value, OrderStatus::closed(), true) || in_array($this->status, OrderStatus::afterPickup(), true)) {
+        if ($this->usesLogistics() || ! $this->isOpen()) {
+            return false;
+        }
+        // L'account del Rider è stato eliminato: l'Admin deve poter riassegnare anche dopo il ritiro.
+        if ($this->rider_id === null) {
+            return true;
+        }
+        if (in_array($this->status, OrderStatus::afterPickup(), true)) {
             return false;
         }
 

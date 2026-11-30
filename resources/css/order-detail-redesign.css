@@ -83,7 +83,7 @@
 .ea-app .order-page .order-timeline-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .ea-app .order-page .order-timeline-head strong { color: var(--ea-ink); font-size: .98rem; }
 .ea-app .order-page .order-timeline-head time { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--ea-muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ea-app .order-page .order-timeline-latest { padding: 2px 8px; border-radius: 999px; font-size: .7rem; font-weight: 700; color: var(--event-color); background: color-mix(in srgb, var(--event-color) 12%, var(--ea-surface)); }
+.ea-app .order-page .order-timeline-latest { padding: 2px 8px; border-radius: 999px; font-size: .7rem; font-weight: 700; color: var(--ea-ink); background: color-mix(in srgb, var(--event-color) 12%, var(--ea-surface)); }
 .ea-app .order-page .order-timeline-operator { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--ea-muted); font-size: .82rem; }
 .ea-app .order-page .order-timeline-avatar {
   display: inline-grid; place-items: center; flex: none; inline-size: 24px; block-size: 24px; border-radius: 50%;

@@ -7,6 +7,7 @@ use App\Actions\ReviseShippingRate;
 use App\Http\Requests\ShippingRateRequest;
 use App\Models\ShippingRate;
 use App\Support\Money;
+use App\Support\PostalCodeResolver;
 use App\Support\ShippingQuote;
 use App\Support\TextFields;
 use App\UserRole;
@@ -84,8 +85,12 @@ class ShippingRateController extends Controller
 
         $result = $quote->find($data['city'], $data['postal_code'] ?? null, $data['zone'] ?? null, $data['street'] ?? null, false, $data['shipping_type'] ?? 'regional', isset($data['weight_kg']) ? (float) $data['weight_kg'] : null, isset($data['max_dimension_cm']) ? (float) $data['max_dimension_cm'] : null, $data['province'] ?? null, $data['region'] ?? null);
         unset($result['rate_id']);
+        $result = $request->user()->role === UserRole::Customer ? ShippingQuote::customerData($result) : $result;
+        if (! $result['territory_valid']) {
+            $result['postal_code_options'] = app(PostalCodeResolver::class)->options($data['city'], $data['province'] ?? null, $data['region'] ?? null);
+        }
 
-        return response()->json($request->user()->role === UserRole::Customer ? ShippingQuote::customerData($result) : $result);
+        return response()->json($result);
     }
 
     public function store(ShippingRateRequest $request, ReviseShippingRate $revise, ?ShippingRate $rate = null): RedirectResponse|JsonResponse

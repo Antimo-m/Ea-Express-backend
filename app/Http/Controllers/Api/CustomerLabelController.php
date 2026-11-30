@@ -33,12 +33,12 @@ class CustomerLabelController extends Controller
             }
             abort_if($count === 0, 422, 'Al momento non ci sono ordini da stampare');
 
-            return CustomerOrderResource::collection($query->withDisplayIdentity()->withReceiptStatus()->with('rider')->orderBy('pickup_date')->orderBy('id')->get());
+            return CustomerOrderResource::collection($query->withDisplayIdentity()->withReceiptStatus()->withRiders()->orderBy('pickup_date')->orderBy('id')->get());
         }
         $request->validate(['scope' => ['prohibited']]);
         $data = $request->validate(['ids' => ['required', 'array', 'list', 'min:1', 'max:100'], 'ids.*' => ['required', 'uuid', 'distinct']], ['ids.required' => 'Al momento non ci sono ordini da stampare', 'ids.min' => 'Al momento non ci sono ordini da stampare']);
         $orders = Order::where('customer_id', $request->user()->id)->whereIn('slug', $data['ids'])->where('parcel_count', '>', 0)
-            ->withDisplayIdentity()->withReceiptStatus()->with('rider')->orderBy('pickup_date')->orderBy('id')->get();
+            ->withDisplayIdentity()->withReceiptStatus()->withRiders()->orderBy('pickup_date')->orderBy('id')->get();
         abort_unless($orders->count() === count($data['ids']), 404);
         abort_if($orders->sum('parcel_count') > 500, 422, 'Stampa al massimo 500 colli per documento.');
 

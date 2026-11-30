@@ -49,7 +49,8 @@ class ManageReceipt
                 abort_if($order->paid_at || $order->price_cents === null, 422, 'Incasso già registrato o tariffa mancante.');
                 $remaining = $order->price_cents - $cash;
                 $amount = $order->shipping_type === 'external' ? Money::cents($data['received_amount']) : $remaining;
-                if ($amount <= 0 || $amount !== $remaining) {
+                // Una tariffa di 0 € è un incasso valido: si registra con importo zero, senza effetto sul saldo.
+                if ($amount !== $remaining || ($amount <= 0 && $order->price_cents !== 0)) {
                     throw ValidationException::withMessages(['received_amount' => 'L’incasso diretto deve saldare esattamente il residuo con un importo positivo. Per i pagamenti parziali usa la sezione Sospesi.']);
                 }
                 $verifiedResidual = $net > 0 && EconomicAudit::where('entity_type', 'orders')->where('entity_id', $order->id)->where('action', 'receipt.reconciled')->whereIn('after->resolution', ['partial', 'refunded'])->exists();
@@ -57,7 +58,7 @@ class ManageReceipt
                 $economic = $order->price_cents - $net;
                 $refundedReversal = $order->receiptReversals()->whereNotNull('restored_at')->whereHas('payments', fn ($q) => $q->where('kind', 'refund'))->latest('id')->first();
                 $retained = $economic > 0 ? $this->economics->retainedAmount($order, $economic, null) : 0;
-                $this->entry($actor, $order, $economic === 0 ? 'recollection' : 'receipt', $economic, $retained, $amount, '', 'receive:'.$order->slug.':'.$order->version, $refundedReversal, $refundedReversal?->payments()->where('kind', 'refund')->latest('id')->first());
+                $this->entry($actor, $order, $economic === 0 && $order->price_cents !== 0 ? 'recollection' : 'receipt', $economic, $retained, $amount, '', 'receive:'.$order->slug.':'.$order->version, $refundedReversal, $refundedReversal?->payments()->where('kind', 'refund')->latest('id')->first());
                 $order->paid_at = now();
                 $order->paid_by = $actor->id;
                 // La conferma del Rider era solo una segnalazione: ora l'incasso è registrato dall'Admin.
@@ -141,6 +142,23 @@ class ManageReceipt
 
             return $message;
         }, 3);
+    }
+
+    /**
+     * Registra l'incasso di una spedizione a 0 € quando la consegna viene confermata: nessuno deve riscuotere, ma il
+     * movimento resta nello storico e l'ordine non risulta più da incassare. Chi chiama possiede già i blocchi e salva l'ordine.
+     */
+    public function registerZero(User $actor, Order $order): void
+    {
+        if ($order->price_cents !== 0 || $order->paid_at || $order->receipt_voided_at || $order->payments()->exists()
+            || PendingAccount::where('order_id', $order->id)->where('state', '!=', 'cancelled')->exists()) {
+            return;
+        }
+        $before = $order->only(['paid_at', 'paid_by']);
+        $this->entry($actor, $order, 'receipt', 0, 0, 0, 'Spedizione a 0 €: incasso registrato alla conferma della consegna.', 'receive:'.$order->slug.':zero');
+        $order->paid_at = now();
+        $order->paid_by = $actor->id;
+        $this->audit->handle($actor, $order, 'receipt.receive', $before, [...$order->only(['paid_at', 'paid_by']), 'reason' => 'Tariffa effettiva pari a 0 €']);
     }
 
     private function entry(User $actor, Order $order, string $kind, int $amount, int $retained, int $cash, string $reason, string $operationKey, ?ReceiptReversal $reversal = null, ?PaymentEntry $original = null): PaymentEntry

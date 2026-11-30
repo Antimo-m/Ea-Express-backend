@@ -169,7 +169,8 @@ class WorkflowSecurityTest extends TestCase
         $estimate = now()->addDay()->startOfMinute();
         $order = $this->order(['status' => $current, 'estimated_at' => $estimate, 'tracking_started_at' => now()]);
 
-        $this->actingAs($order->rider)->patchJson('/orders/'.$order->slug, ['status' => $next, 'version' => 1, 'note' => 'Chiusura ordine'])->assertOk();
+        $actor = $next === 'cancelled' ? User::factory()->create(['role' => UserRole::Admin]) : $order->rider;
+        $this->actingAs($actor)->patchJson('/orders/'.$order->slug, ['status' => $next, 'version' => 1, 'note' => 'Chiusura ordine'])->assertOk();
 
         $this->assertSame($estimate->toIso8601String(), $order->fresh()->estimated_at->toIso8601String());
         $this->assertSame($next, $order->fresh()->status->value);
@@ -252,10 +253,11 @@ class WorkflowSecurityTest extends TestCase
     {
         $order = $this->order(['status' => $current]);
         $before = $order->fresh()->getAttributes();
-        $data = ['status' => $next, 'version' => 1, 'note' => 'Test', 'estimated_at' => now('Europe/Rome')->addDay()->format('Y-m-d\TH:i')];
-        $this->actingAs($order->rider)->patchJson('/orders/'.$order->slug, $data)->assertUnprocessable()->assertJsonValidationErrors('estimated_at');
+        $actor = $next === 'cancelled' ? User::factory()->create(['role' => UserRole::Admin]) : $order->rider;
+        $data = ['status' => $next, 'version' => 1, 'note' => 'Test motivo', 'estimated_at' => now('Europe/Rome')->addDay()->format('Y-m-d\TH:i')];
+        $this->actingAs($actor)->patchJson('/orders/'.$order->slug, $data)->assertUnprocessable()->assertJsonValidationErrors('estimated_at');
         try {
-            app(TransitionOrder::class)->handle($order, $order->rider, $data);
+            app(TransitionOrder::class)->handle($order, $actor, $data);
             $this->fail('An ETA was accepted outside rescheduling.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('estimated_at', $exception->errors());

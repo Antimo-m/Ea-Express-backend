@@ -108,7 +108,7 @@ class ShippingPhaseTest extends TestCase
         ShippingRate::factory()->create(['shipping_type' => 'external', 'city' => 'Torino', 'city_key' => 'torino', 'price_cents' => 900]);
         $this->getJson($url)->assertOk()->assertJsonPath('price_cents', 900);
         ShippingRate::factory()->create(['shipping_type' => 'regional', 'city' => 'Torino', 'city_key' => 'torino', 'price_cents' => 400]);
-        $this->getJson(str_replace('external', 'regional', $url))->assertOk()->assertJsonPath('price_cents', 400);
+        $this->getJson(str_replace('external', 'regional', $url))->assertOk()->assertJsonPath('price_cents', null)->assertJsonPath('availability_status', 'service_mismatch');
     }
 
     public function test_external_pending_payments_and_corrections_keep_both_amounts_consistent(): void

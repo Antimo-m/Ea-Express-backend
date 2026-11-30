@@ -74,7 +74,7 @@ for (const page of document.querySelectorAll('[data-rider-day]')) {
     });
     page.addEventListener('click', event => {
         const link = event.target.closest('[data-rider-day-reset], [data-rider-period-link], .rider-day-tabs a, .workspace-pagination a');
-        if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        if (!link || link.closest('.rider-tasks') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
         event.preventDefault();
         load(new URL(link.href));
     });

@@ -19,7 +19,7 @@ class FinancialRegister
         if (in_array($category, ['payments', 'refunds', 'history'])) {
             $query = clone $payments;
             match ($category) {
-                'payments' => $query->whereRaw(ReceiptLedger::CashExpression.' > 0')->where(fn ($q) => $q->whereIn('kind', ['receipt', 'recollection'])->orWhereNull('kind')),
+                'payments' => $query->where(fn ($q) => $q->whereRaw(ReceiptLedger::CashExpression.' > 0')->orWhere(fn ($zero) => $zero->where('kind', 'receipt')->where('amount_cents', 0)))->where(fn ($q) => $q->whereIn('kind', ['receipt', 'recollection'])->orWhereNull('kind')),
                 'refunds' => $query->verifiedRefund()->where('cash_amount_cents', '<', 0),
                 default => $query->where(fn ($q) => $q->whereNotIn('kind', ['receipt', 'recollection', 'refund'])->orWhere(fn ($q) => $q->whereNull('kind')->where('amount_cents', '<', 0))->orWhere(fn ($q) => $q->where('kind', 'refund')->whereDoesntHave('audits', fn ($audit) => $audit->where('action', 'payment.refund_verified')->orWhere('after->cash_confirmation', 'explicit_payment')))),
             };
@@ -47,7 +47,7 @@ class FinancialRegister
             ->paginate(10, ['*'], 'movements_page')->withQueryString();
         $ids = $page->getCollection()->groupBy('source')->map(fn ($rows) => $rows->pluck('id'));
         $models = [
-            'payment' => PaymentEntry::whereIn('id', $ids['payment'] ?? [])->with(['order' => fn ($q) => $q->withDisplayIdentity()->withReceiptLedger()->with(['payments', 'rider:id,slug,name', 'deliveryEvent.rider:id,slug,name']), 'user', 'originalEntry', 'reversal', 'audits'])->get()->keyBy('id'),
+            'payment' => PaymentEntry::whereIn('id', $ids['payment'] ?? [])->with(['order' => fn ($q) => $q->withDisplayIdentity()->withReceiptLedger()->with(['payments', 'rider:id,slug,name', 'pickupRider:id,slug,name', 'deliveryEvent.rider:id,slug,name']), 'user', 'originalEntry', 'reversal', 'audits'])->get()->keyBy('id'),
             'settlement' => PendingSettlement::whereIn('id', $ids['settlement'] ?? [])->with(['account.customer', 'user'])->get()->keyBy('id'),
             'expense' => Expense::whereIn('id', $ids['expense'] ?? [])->with(['pendingSettlement.account.customer', 'user'])->get()->keyBy('id'),
             'manual' => FinancialMovement::whereIn('id', $ids['manual'] ?? [])->with(['customer', 'order', 'user'])->get()->keyBy('id'),

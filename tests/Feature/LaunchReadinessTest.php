@@ -82,14 +82,14 @@ class LaunchReadinessTest extends TestCase
     public function test_quote_exposes_public_slug_and_retains_active_external_fallback(): void
     {
         $fallback = ShippingRate::factory()->create(['shipping_type' => 'external', 'is_default' => true, 'postal_code' => null, 'postal_codes' => null]);
-        ShippingRate::factory()->create(['city' => 'Caserta', 'city_key' => 'caserta', 'postal_code' => '81100', 'shipping_type' => 'external', 'active' => false]);
+        ShippingRate::factory()->create(['city' => 'Asti', 'city_key' => 'asti', 'postal_code' => '14100', 'shipping_type' => 'external', 'active' => false]);
         $this->actingAs(User::factory()->create(['role' => UserRole::Customer]), 'customer');
-        $this->getJson($this->api.'/rates/quote?shipping_type=external&city=Aversa&postal_code=81031')->assertOk()
+        $this->getJson($this->api.'/rates/quote?shipping_type=external&city=Torino&postal_code=10121')->assertOk()
             ->assertJsonPath('available', true)->assertJsonPath('availability_status', 'active')->assertJsonPath('rate_slug', $fallback->slug)->assertJsonMissingPath('rate_id');
-        $this->getJson($this->api.'/rates/quote?shipping_type=external&city=Caserta&postal_code=81100&weight_kg=1&max_dimension_cm=10')->assertOk()
+        $this->getJson($this->api.'/rates/quote?shipping_type=external&city=Asti&postal_code=14100&weight_kg=1&max_dimension_cm=10')->assertOk()
             ->assertJsonPath('availability_status', 'inactive')->assertJsonPath('price_cents', null);
         $this->actingAs(User::factory()->create(['role' => UserRole::Admin]), 'web');
-        $this->getJson('/rates/quote?shipping_type=external&city=Aversa&postal_code=81031')->assertOk()
+        $this->getJson('/rates/quote?shipping_type=external&city=Torino&postal_code=10121')->assertOk()
             ->assertJsonPath('rate_slug', $fallback->slug)->assertJsonMissingPath('rate_id');
     }
 

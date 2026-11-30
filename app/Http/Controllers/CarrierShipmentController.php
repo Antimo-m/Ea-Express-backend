@@ -27,6 +27,7 @@ class CarrierShipmentController extends Controller
             abort_unless($actor->is_active && $actor->isStaff() && ($actor->role === UserRole::Admin || $actor->email_verified_at !== null), 403);
             $locked = Order::lockForUpdate()->findOrFail($order->id);
             Gate::forUser($actor)->authorize('update', $locked);
+            abort_unless($locked->recipientVisibleTo($actor), 403);
             abort_unless($locked->shipping_type === 'external' && $locked->version === (int) $data['version'], 409);
             abort_if(in_array($locked->status->value, OrderStatus::closed(), true), 409, 'La spedizione è chiusa.');
             app(OrderPrice::class)->assertApproved($locked);

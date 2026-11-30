@@ -27,9 +27,15 @@ class RecipientRiskTest extends TestCase
         return Order::factory()->create([...$this->recipient(), 'rider_id' => $rider->id, 'status' => OrderStatus::DeliveryAttempted, ...$changes]);
     }
 
-    private function report(User $actor, Order $order): void
+    private function admin(): User
     {
-        $this->actingAs($actor, 'web')->patch(route('orders.update', $order), ['status' => 'cancelled', 'version' => $order->fresh()->version, 'note' => 'Destinatario assente, pacco da restituire', 'cancellation_reason' => 'recipient_absent'])->assertSessionHasNoErrors()->assertRedirect();
+        return User::where('role', UserRole::Admin)->first() ?? User::factory()->create(['role' => UserRole::Admin]);
+    }
+
+    /** Solo l'Admin annulla: il Rider registra il tentativo di consegna. */
+    private function report(Order $order): void
+    {
+        $this->actingAs($this->admin(), 'web')->patch(route('orders.update', $order), ['status' => 'cancelled', 'version' => $order->fresh()->version, 'note' => 'Destinatario assente, pacco da restituire', 'cancellation_reason' => 'recipient_absent'])->assertSessionHasNoErrors()->assertRedirect();
     }
 
     public function test_recipient_absent_report_creates_one_incident_and_warns_without_blocking_next_order(): void
@@ -38,14 +44,14 @@ class RecipientRiskTest extends TestCase
         $order = $this->failedOrder($rider, ['status' => OrderStatus::OutForDelivery]);
         $this->actingAs($rider)->patch(route('orders.update', $order), ['status' => 'delivery_attempted', 'version' => 1, 'note' => 'Destinatario assente'])->assertSessionHasNoErrors();
         $this->assertDatabaseCount('recipient_incidents', 1);
-        $this->report($rider, $order);
+        $this->report($order);
         $this->assertDatabaseCount('recipient_incidents', 1);
         $this->assertSame(OrderStatus::Cancelled, $order->fresh()->status);
         $this->assertDatabaseHas('recipient_incidents', ['order_id' => $order->id, 'recorded_by' => $rider->id, 'reason' => 'recipient_absent']);
         $this->patchJson(route('orders.update', $order), ['status' => 'cancelled', 'version' => 1, 'note' => 'Ripetuto', 'cancellation_reason' => 'recipient_absent'])->assertUnprocessable();
         $this->assertDatabaseCount('recipient_incidents', 1);
         $next = Order::factory()->create([...$this->recipient(), 'status' => OrderStatus::OutForDelivery, 'rider_id' => $rider->id]);
-        $this->get(route('orders.show', $next))->assertOk()->assertSee('NON AFFIDABILE')->assertSee('Ultimo episodio:');
+        $this->actingAs($rider)->get(route('orders.show', $next))->assertOk()->assertSee('NON AFFIDABILE')->assertSee('Ultimo episodio:');
         $this->patch(route('orders.update', $next), ['status' => 'delivered', 'version' => 1])->assertSessionHasNoErrors();
         $this->assertSame(OrderStatus::Delivered, $next->fresh()->status);
         $this->assertDatabaseHas('economic_audits', ['action' => 'recipient_incident.created']);
@@ -55,7 +61,9 @@ class RecipientRiskTest extends TestCase
     {
         $rider = User::factory()->create();
         $order = $this->failedOrder($rider);
-        $this->actingAs($rider)->patch(route('orders.update', $order), ['status' => 'cancelled', 'version' => 1, 'note' => 'Richiesta del mittente', 'cancellation_reason' => 'other'])->assertSessionHasNoErrors();
+        $this->actingAs($rider)->patchJson(route('orders.update', $order), ['status' => 'cancelled', 'version' => 1, 'note' => 'Richiesta del mittente', 'cancellation_reason' => 'other'])->assertUnprocessable()->assertJsonValidationErrors('status');
+        $this->assertSame(OrderStatus::DeliveryAttempted, $order->fresh()->status);
+        $this->actingAs($this->admin())->patch(route('orders.update', $order), ['status' => 'cancelled', 'version' => 1, 'note' => 'Richiesta del mittente', 'cancellation_reason' => 'other'])->assertSessionHasNoErrors();
         $pickup = $this->failedOrder($rider, ['status' => OrderStatus::RiderArriving]);
         $this->patchJson(route('orders.update', $pickup), ['status' => 'cancelled', 'version' => 1, 'note' => 'Ritiro impossibile', 'cancellation_reason' => 'recipient_absent'])->assertUnprocessable()->assertJsonValidationErrors('cancellation_reason');
         $this->assertDatabaseCount('recipient_incidents', 0);
@@ -66,7 +74,7 @@ class RecipientRiskTest extends TestCase
     public function test_normalized_phone_and_address_match_but_namesakes_do_not(): void
     {
         $rider = User::factory()->create();
-        $this->report($rider, $this->failedOrder($rider));
+        $this->report($this->failedOrder($rider));
         $phone = Order::factory()->make([...$this->recipient(), 'id' => 100, 'recipient_name' => ' DESTINATARIO   TEST UNO ', 'recipient_phone' => '00390101234567', 'delivery_address' => 'Via Test Alternativa']);
         $localPhone = Order::factory()->make([...$this->recipient(), 'id' => 101, 'recipient_phone' => '0101234567', 'delivery_address' => 'Via Test Alternativa']);
         $address = Order::factory()->make([...$this->recipient(), 'id' => 102, 'recipient_phone' => '+393331234568', 'delivery_address' => 'via TEST, 50', 'delivery_city' => ' NAPOLI ']);
@@ -84,8 +92,8 @@ class RecipientRiskTest extends TestCase
     public function test_repeated_incidents_share_profile_and_list_matching_uses_one_query(): void
     {
         $rider = User::factory()->create();
-        $this->report($rider, $this->failedOrder($rider));
-        $this->report($rider, $this->failedOrder($rider, ['recipient_phone' => '0101234567']));
+        $this->report($this->failedOrder($rider));
+        $this->report($this->failedOrder($rider, ['recipient_phone' => '0101234567']));
         $this->assertDatabaseCount('recipient_risk_profiles', 1);
         $this->assertDatabaseCount('recipient_incidents', 2);
         $orders = Order::factory()->count(15)->create($this->recipient());
@@ -96,16 +104,16 @@ class RecipientRiskTest extends TestCase
         DB::disableQueryLog();
         $this->assertCount(1, $queries);
         $this->assertSame(2, $risks[$orders->first()->id]['count']);
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = $this->admin();
         $this->actingAs($admin)->get('/recipient-incidents')->assertOk()->assertViewHas('activeIncidents', 2);
     }
 
     public function test_admin_can_correct_and_dismiss_incident_without_changing_original_order(): void
     {
         $rider = User::factory()->create();
-        $admin = User::factory()->create(['role' => UserRole::Admin]);
+        $admin = $this->admin();
         $order = $this->failedOrder($rider);
-        $this->report($rider, $order);
+        $this->report($order);
         $incident = RecipientIncident::sole();
         $this->actingAs($admin)->patch('/recipient-incidents/'.$incident->slug, [...$this->recipient(), 'recipient_name' => 'Destinatario Test Due', 'action' => 'correct', 'version' => 1, 'correction_reason' => 'Nome registrato per errore'])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('Destinatario Test Uno', $order->fresh()->recipient_name);
@@ -128,9 +136,9 @@ class RecipientRiskTest extends TestCase
         $otherRider = User::factory()->create();
         $customer = User::factory()->create(['role' => UserRole::Customer]);
         $order = $this->failedOrder($rider, ['customer_id' => $customer->id]);
-        $this->report($rider, $order);
+        $this->report($order);
         $incident = RecipientIncident::sole();
-        $this->get('/recipient-incidents')->assertForbidden();
+        $this->actingAs($rider)->get('/recipient-incidents')->assertForbidden();
         $this->patch('/recipient-incidents/'.$incident->slug, ['action' => 'dismiss', 'version' => 1, 'correction_reason' => 'Non consentito'])->assertForbidden();
         $this->actingAs($otherRider)->get(route('orders.show', $order))->assertNotFound();
         $this->actingAs($customer, 'customer')->getJson('/api/v1/customer/orders/'.$order->slug)->assertOk()->assertJsonMissingPath('data.recipientRisk')->assertJsonMissingPath('data.recipient_incidents')->assertDontSee('NON AFFIDABILE')->assertDontSee('recipient_absent');

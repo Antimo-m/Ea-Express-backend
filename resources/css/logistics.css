@@ -1,0 +1,258 @@
+/* Flusso logistico: incaricati, pannello operativo, magazzino. Usa i token esistenti, nessuna nuova identità. */
+.order-riders { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; min-width: 0; }
+.order-rider { overflow-wrap: anywhere; }
+.order-rider-role { color: var(--ea-muted); font-weight: 500; }
+.operational-time .order-riders { display: grid; gap: 2px; }
+.rider-name.is-missing { color: var(--ea-muted); letter-spacing: .12em; }
+.warehouse-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--ea-surface-muted); color: var(--ea-muted); border: 1px solid var(--ea-line); }
+.warehouse-badge--large { justify-self: start; padding: 7px 14px; font-size: .9rem; }
+.status-pill.tone-neutral { background: var(--ea-surface-muted); color: var(--ea-muted); }
+.order-custody { display: inline-flex; align-items: center; gap: 6px; color: var(--ea-muted); font-size: .8125rem; }
+.pickup-order-closed { color: var(--ea-muted); font-size: .85rem; }
+.price-ticket-pending { display: flex; gap: 8px; align-items: baseline; margin: 10px 0 0; padding: 10px 12px; border-radius: 14px; background: var(--ea-orange-soft); color: var(--ea-ink); font-size: .85rem; }
+
+/* Card operativa: intestazione con icona, riquadri del percorso, azione in evidenza. I <dialog> restano centrati. */
+.ea-app .order-page .workflow-panel.logistics-workflow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: clamp(18px, 2.4vw, 28px); }
+.logistics-workflow > :not(dialog) { margin: 0; }
+.logistics-workflow > p { max-width: 100ch; }
+.logistics-workflow-heading { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.logistics-workflow-heading > div { min-width: 0; }
+.logistics-workflow-heading .eyebrow { display: block; margin: 0; }
+.order-page .workflow-panel .logistics-workflow-heading h2 { margin: 2px 0 0; overflow-wrap: anywhere; font-size: clamp(1.45rem, 2.6vw, 1.9rem); line-height: 1.15; }
+.logistics-workflow-icon { display: inline-grid; place-items: center; flex: none; inline-size: 60px; block-size: 60px; border-radius: 20px; background: color-mix(in srgb, var(--ea-success) 13%, var(--ea-surface)); color: var(--ea-success); font-size: 1.7rem; }
+.ea-app .order-page .workflow-facts.workflow-context { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 10px; margin: 0; padding: 0; min-height: 0; }
+.ea-app .order-page .workflow-panel:not(.logistics-workflow) > .workflow-facts { margin-bottom: 14px; }
+.ea-app .workflow-facts > div { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--ea-line); border-radius: 18px; background: var(--ea-surface-muted); }
+.ea-app .workflow-facts dt { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ea-muted); font-size: .85rem; font-weight: 600; }
+.ea-app .workflow-facts dd { display: grid; gap: 2px; justify-items: start; margin: 0; overflow-wrap: anywhere; }
+.ea-app .workflow-facts dd strong { color: var(--ea-ink); font-size: 1.125rem; font-weight: 700; line-height: 1.25; }
+.ea-app .workflow-facts dd small { color: var(--ea-muted); font-size: .9rem; line-height: 1.35; }
+.ea-app .workflow-facts dd :is(.status-badge, .status-pill) { padding: 6px 8px; font-size: .95rem; }
+.logistics-secondary :is(.workflow-problem-button, summary) { font-size: .95rem; }
+.workflow-fact-icon { display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: 12px; background: color-mix(in srgb, var(--ea-info) 12%, var(--ea-surface)); color: var(--ea-info); font-size: 1.1rem; }
+.workflow-fact-icon.is-pickup { background: var(--ea-orange-soft); color: var(--ea-warning); }
+.workflow-fact-icon.is-delivery { background: var(--ea-success); color: var(--ea-on-color); }
+.ea-app .workflow-facts > .is-destination { border-color: color-mix(in srgb, var(--ea-success) 45%, var(--ea-line)); background: color-mix(in srgb, var(--ea-success) 7%, var(--ea-surface)); }
+.ea-app .workflow-facts > .is-destination dd strong { font-size: 1.25rem; }
+.logistics-hint { display: flex; align-items: flex-start; gap: 10px; color: var(--ea-ink); font-size: 1rem; line-height: 1.45; }
+.logistics-hint .bi { flex: none; margin-top: 2px; color: var(--ea-info); }
+.logistics-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.logistics-actions > form { min-width: 0; margin: 0; }
+.btn.logistics-action { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; max-width: 100%; padding: 8px 20px; border-radius: var(--ea-radius-button); font-weight: 600; white-space: normal; text-align: center; }
+.btn.logistics-action--warehouse { border-color: color-mix(in srgb, var(--ea-muted) 40%, var(--ea-surface)); background: color-mix(in srgb, var(--ea-muted) 18%, var(--ea-surface)); color: var(--ea-ink); }
+.btn.logistics-action--warehouse:hover, .btn.logistics-action--warehouse:focus-visible { border-color: var(--ea-muted); background: color-mix(in srgb, var(--ea-muted) 30%, var(--ea-surface)); color: var(--ea-ink); }
+.logistics-notice { display: flex; align-items: flex-start; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--ea-orange-soft); color: var(--ea-ink); font-size: 1rem; overflow-wrap: anywhere; }
+.logistics-notice.is-danger { background: color-mix(in srgb, var(--ea-danger) 12%, var(--ea-surface)); }
+.logistics-notice .bi { flex: none; margin-top: 3px; }
+.logistics-accept { gap: 14px; }
+.logistics-accept-riders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 640px; }
+.logistics-accept-riders > div { min-width: 0; }
+.logistics-accept-riders .form-label small { color: var(--ea-muted); font-weight: 500; }
+.logistics-accept-riders .is-disabled { opacity: .55; }
+.logistics-same-rider { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; min-height: 32px; }
+.logistics-same-rider .form-check-input { float: none; margin: 0; flex: none; }
+.logistics-fork { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 800px; }
+.logistics-fork form { min-width: 0; display: grid; align-content: start; }
+.btn.logistics-choice { display: flex; align-items: center; justify-content: flex-start; gap: 14px; width: auto; min-width: min(100%, 320px); max-width: 100%; min-height: 72px; padding: 12px 24px 12px 14px; border: 1px solid var(--ea-control-border); border-radius: 22px; text-align: left; white-space: normal; }
+.logistics-fork .btn.logistics-choice { width: 100%; min-width: 0; }
+.logistics-choice-icon { display: inline-grid; place-items: center; flex: none; inline-size: 48px; block-size: 48px; border-radius: 16px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 1.45rem; }
+.logistics-choice-copy { display: grid; gap: 2px; min-width: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.btn.logistics-choice strong { font-size: 1.125rem; font-weight: 700; }
+.btn.logistics-choice small { font-size: .95rem; font-weight: 500; opacity: .95; }
+.btn.logistics-choice--warehouse { background: color-mix(in srgb, var(--ea-muted) 18%, var(--ea-surface)); border-color: color-mix(in srgb, var(--ea-muted) 40%, var(--ea-surface)); color: var(--ea-ink); }
+.btn.logistics-choice--warehouse:hover, .btn.logistics-choice--warehouse:focus-visible { background: color-mix(in srgb, var(--ea-muted) 30%, var(--ea-surface)); color: var(--ea-ink); border-color: var(--ea-muted); }
+.btn.logistics-choice--neutral { background: var(--ea-surface); color: var(--ea-ink); }
+.btn.logistics-choice--neutral:hover, .btn.logistics-choice--neutral:focus-visible { background: var(--ea-hover); color: var(--ea-ink); border-color: var(--ea-ink); }
+.ea-app .btn.logistics-choice--success { background: var(--ea-success); border-color: var(--ea-success); color: var(--ea-on-color); }
+.ea-app .btn.logistics-choice--success:hover, .ea-app .btn.logistics-choice--success:focus-visible { background: color-mix(in srgb, var(--ea-success) 85%, #000); color: var(--ea-on-color); }
+.btn.logistics-choice:disabled { opacity: .6; }
+.logistics-secondary { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding-top: 18px; border-top: 1px solid var(--ea-line); }
+.logistics-secondary > .workflow-problem { margin: 0; padding: 0; border: 0; }
+.logistics-return-form { min-width: 0; max-width: 100%; }
+.logistics-return-form > summary { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; max-width: 100%; padding: 8px 18px; border: 1px solid color-mix(in srgb, var(--ea-muted) 40%, var(--ea-surface)); border-radius: 999px; background: color-mix(in srgb, var(--ea-muted) 18%, var(--ea-surface)); color: var(--ea-ink); cursor: pointer; font-weight: 600; list-style: none; }
+.logistics-return-form > summary:hover { border-color: var(--ea-muted); background: color-mix(in srgb, var(--ea-muted) 30%, var(--ea-surface)); }
+.logistics-return-form > summary::-webkit-details-marker { display: none; }
+.logistics-return-form > summary:focus-visible { outline: 3px solid var(--ea-focus); outline-offset: 2px; }
+.logistics-return-form[open] { flex: 0 1 460px; }
+.logistics-return-form > form { max-width: 520px; margin-top: 14px; padding: 16px; border: 1px solid var(--ea-line); border-radius: 18px; background: var(--ea-surface-muted); }
+.cancellation-cause { display: grid; gap: 8px; margin: 0; padding: 0; border: 0; }
+.cancellation-cause legend { float: none; margin-bottom: 4px; font-size: .875rem; font-weight: 600; }
+.cancellation-cause .form-check, .cancellation-verified { display: flex; gap: 10px; align-items: flex-start; margin: 0; padding: 8px 12px; border: 1px solid var(--ea-line); border-radius: 14px; }
+.cancellation-cause .form-check-input, .cancellation-verified .form-check-input { float: none; margin: 3px 0 0; flex: none; }
+.cancellation-cause small { display: block; color: var(--ea-muted); }
+.cancellation-verified[hidden] { display: none; }
+
+.logistics-assignment { display: grid; gap: 16px; }
+.logistics-assignment .section-heading { margin: 0; }
+.logistics-assignment-block { display: grid; gap: 8px; min-width: 0; }
+.logistics-assignment-block + .logistics-assignment-block { padding-top: 16px; border-top: 1px solid var(--ea-line); }
+.logistics-assignment-block > * { margin: 0; }
+.logistics-delivery-form { gap: 10px; }
+.ea-app .order-return-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; border-top: 4px solid var(--ea-danger); }
+.order-return-card > * { margin: 0; min-width: 0; }
+.order-return-heading { display: flex; align-items: center; gap: 12px; }
+.order-return-heading > div { display: grid; justify-items: start; gap: 6px; min-width: 0; }
+.ea-app .order-page .order-return-heading h2 { margin: 0; font-size: 1.15rem; line-height: 1.2; }
+.order-return-icon { display: inline-grid; place-items: center; flex: none; inline-size: 46px; block-size: 46px; border-radius: 15px; background: color-mix(in srgb, var(--ea-danger) 12%, var(--ea-surface)); color: var(--ea-danger); font-size: 1.3rem; }
+.order-return-facts { display: grid; gap: 12px; }
+.order-return-facts > div { display: grid; gap: 2px; min-width: 0; }
+.order-return-facts dt { display: flex; align-items: center; gap: 8px; color: var(--ea-muted); font-size: .85rem; font-weight: 600; }
+.order-return-facts dt .bi { color: var(--ea-info); }
+.order-return-facts dd { margin: 0; color: var(--ea-ink); font-weight: 600; overflow-wrap: anywhere; }
+.order-return-facts dd small { display: block; color: var(--ea-muted); font-weight: 500; }
+.order-return-person { padding: 10px 12px; border-radius: 14px; background: var(--ea-surface-muted); }
+.order-return-missing { color: var(--ea-danger); }
+.order-return-assign { display: grid; gap: 6px; }
+.order-return-assign .form-label { margin: 0; }
+.order-return-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.order-return-controls > .form-select, .order-return-controls > .ea-picker-trigger { flex: 1 1 0; width: auto; min-width: 0; min-height: 42px; border-radius: 999px; }
+.order-return-controls > .ea-picker-trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-return-controls > .icon-button { flex: none; }
+.order-return-actions { display: grid; gap: 8px; }
+.order-return-actions > form { margin: 0; min-width: 0; }
+.btn.order-return-action { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 16px; border: 1px solid var(--ea-control-border); border-radius: 999px; background: var(--ea-surface); color: var(--ea-ink); font-weight: 600; line-height: 1.25; white-space: normal; }
+.btn.order-return-action .bi { flex: none; }
+.btn.order-return-action:hover, .btn.order-return-action:focus-visible { border-color: var(--ea-ink); background: var(--ea-hover); color: var(--ea-ink); }
+.btn.order-return-action.is-primary { border-color: var(--ea-success); background: var(--ea-success); color: var(--ea-on-color); }
+.btn.order-return-action.is-primary:hover, .btn.order-return-action.is-primary:focus-visible { background: color-mix(in srgb, var(--ea-success) 85%, #000); color: var(--ea-on-color); }
+.btn.order-return-action.is-warehouse { border-color: color-mix(in srgb, var(--ea-muted) 40%, var(--ea-surface)); background: color-mix(in srgb, var(--ea-muted) 18%, var(--ea-surface)); }
+.btn.order-return-action.is-warehouse:hover { background: color-mix(in srgb, var(--ea-muted) 30%, var(--ea-surface)); }
+/* Messaggi dei moduli: sempre sotto i controlli, mai accanto. */
+.ea-app :is(.order-return-card, .logistics-actions, .logistics-assignment, .rider-assignment-controls, .logistics-fork) :is(.form-feedback, .order-action-feedback) { flex-basis: 100%; max-width: 100%; margin: 0; overflow-wrap: anywhere; }
+.ea-app .rider-assignment-controls { flex-wrap: wrap; }
+.ea-app .order-return-card .form-feedback[role="alert"], .ea-app .logistics-workflow .order-action-feedback.text-danger { color: var(--ea-danger); font-size: .9rem; }
+.ea-app .order-return-card .form-feedback:empty { display: none; }
+
+.logistics-history-list { display: grid; gap: 14px; margin: 14px 0 0; padding: 0; list-style: none; }
+.logistics-history-list > li { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 12px; }
+.logistics-history-list > li.text-secondary { display: block; }
+.logistics-history-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ea-surface-muted); color: var(--ea-info); }
+.logistics-history-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.logistics-history-head time { color: var(--ea-muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+.logistics-history-list p { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 2px 0 0; font-size: .85rem; overflow-wrap: anywhere; }
+.logistics-history-list .logistics-history-reason { color: var(--ea-muted); font-style: italic; }
+
+.warehouse-page { display: grid; gap: 18px; min-width: 0; }
+.warehouse-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; margin: 0; }
+.warehouse-day { display: flex; align-items: center; gap: 8px; }
+.warehouse-day-form { margin: 0; flex: none; }
+.warehouse-day-form .field, .warehouse-day-form .ea-picker-trigger { margin: 0; }
+.warehouse-day .btn { min-height: 42px; border-radius: var(--ea-radius-button); }
+.warehouse-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin: 0; }
+.warehouse-summary > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 1px solid var(--ea-line); border-radius: 18px; background: var(--ea-surface); }
+.warehouse-summary dt { display: flex; align-items: center; gap: 7px; min-width: 0; font-size: .8rem; font-weight: 600; color: var(--ea-muted); }
+.warehouse-summary dt .bi { color: var(--ea-info); }
+.warehouse-summary dd { margin: 0; font-size: 1.35rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.warehouse-summary .is-warning { border-color: color-mix(in srgb, var(--ea-signal) 60%, var(--ea-line)); }
+.warehouse-summary .is-warning dt .bi { color: var(--ea-warning); }
+.warehouse-summary .is-danger { border-color: color-mix(in srgb, var(--ea-danger) 45%, var(--ea-line)); }
+.warehouse-summary .is-danger dt .bi { color: var(--ea-danger); }
+.warehouse-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.warehouse-tabs a { display: inline-flex; align-items: center; min-height: 40px; padding: 6px 16px; border: 1px solid var(--ea-line); border-radius: var(--ea-radius-button); background: var(--ea-surface); color: var(--ea-ink); font-size: .85rem; font-weight: 600; text-decoration: none; }
+.warehouse-tabs a:hover { background: var(--ea-hover); }
+.warehouse-tabs a[aria-current] { background: var(--ea-graphite); border-color: var(--ea-graphite); color: var(--ea-canvas); }
+.warehouse-results { display: grid; gap: 14px; min-width: 0; }
+.warehouse-results > p { margin: 0; }
+.warehouse-note { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 16px; background: var(--ea-surface-muted); color: var(--ea-muted); font-size: .875rem; }
+.warehouse-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 14px; border: 1px solid var(--ea-line); border-radius: 20px; background: var(--ea-surface); }
+.warehouse-bulk.has-selection { position: sticky; top: calc(var(--ea-header-height, 64px) + 8px); z-index: 5; border-color: var(--ea-success); box-shadow: 0 8px 24px #141a201f; }
+.warehouse-select-all { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; min-height: 40px; }
+.warehouse-select-all .form-check-input { float: none; margin: 0; }
+.warehouse-count { margin: 0; color: var(--ea-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.warehouse-bulk.has-selection .warehouse-count { color: var(--ea-success); font-weight: 700; }
+.warehouse-bulk-assign { display: flex; flex: 1 1 300px; justify-content: flex-end; gap: 8px; min-width: 0; }
+.warehouse-bulk-assign .form-select, .warehouse-bulk-assign .ea-picker-trigger { max-width: 280px; min-width: 0; }
+.warehouse-bulk .form-feedback { flex-basis: 100%; margin: 0; }
+.warehouse-bulk .form-feedback:empty { display: none; }
+.warehouse-list { display: grid; gap: 12px; }
+.warehouse-card { display: grid; gap: 14px; padding: 16px 18px; border: 1px solid var(--ea-line); border-left: 4px solid var(--ea-success); border-radius: 22px; min-width: 0; }
+.warehouse-card.is-urgent { border-left-color: var(--ea-danger); }
+.warehouse-card.is-late:not(.is-urgent) { border-left-color: var(--ea-signal); }
+.warehouse-card > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.warehouse-check { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin: -4px 0 -4px -6px; }
+.warehouse-check .form-check-input { width: 20px; height: 20px; margin: 0; }
+.warehouse-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.warehouse-card-main { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 18px; }
+.warehouse-card-main > div { display: grid; align-content: start; gap: 2px; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.warehouse-card-main .data-label { margin: 0; font-size: .6875rem; }
+.warehouse-card-main span:not([class]) { color: var(--ea-muted); font-size: .8125rem; }
+.warehouse-elapsed { display: inline-flex; gap: 5px; align-items: center; color: var(--ea-muted); font-size: .8125rem; }
+.warehouse-card.is-late .warehouse-elapsed { color: var(--ea-warning); font-weight: 600; }
+.warehouse-card > footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--ea-line); }
+.warehouse-assign { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; flex: 1 1 260px; max-width: 360px; margin: 0; }
+.warehouse-assign .form-select, .warehouse-assign .ea-picker-trigger { flex: 1; min-width: 0; min-height: 40px; }
+.warehouse-assign .form-feedback { flex-basis: 100%; margin: 0; color: var(--ea-danger); font-size: .85rem; }
+.warehouse-assign .form-feedback:empty { display: none; }
+.warehouse-open { min-height: 40px; margin-left: auto; border-radius: var(--ea-radius-button); gap: 6px; }
+.warehouse-return-cause { color: var(--ea-muted); font-size: .875rem; }
+.warehouse-movements { padding: 18px 20px; border-radius: var(--ea-radius-card); }
+
+.rider-tasks { display: grid; gap: 16px; }
+.rider-task-section { display: grid; gap: 10px; min-width: 0; }
+.rider-task-section > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.rider-task-section h3 { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.rider-task-section h3 .bi { color: var(--ea-info); }
+.rider-task-section > header p { margin: 0; color: var(--ea-muted); font-size: .8rem; }
+.rider-task-count { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; background: var(--ea-graphite); color: var(--ea-canvas); font-size: .8rem; font-variant-numeric: tabular-nums; }
+.rider-task-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+.rider-task { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 14px 16px; border: 1px solid var(--ea-line); border-left: 4px solid var(--ea-success); border-radius: 20px; background: var(--ea-surface); color: var(--ea-ink); overflow-wrap: anywhere; }
+.rider-task.is-urgent { border-left-color: var(--ea-danger); }
+.rider-task-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.rider-task-head .status-badge, .rider-task-head .status-pill { margin-left: auto; }
+.rider-task h4 { margin: 0; font-size: .95rem; }
+.rider-task dl { display: grid; gap: 4px; margin: 0; font-size: .85rem; }
+.rider-task dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
+.rider-task dt { color: var(--ea-muted); font-weight: 500; }
+.rider-task dd { margin: 0; }
+.rider-task-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rider-task-actions form { margin: 0; }
+.rider-task-actions .btn { min-height: 42px; border-radius: var(--ea-radius-button); gap: 6px; }
+.rider-collect-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.rider-task-empty { margin: 0; padding: 16px; border: 1px dashed var(--ea-line); border-radius: 18px; color: var(--ea-muted); }
+.rider-day-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rider-day-nav span { font-weight: 600; font-size: .9rem; }
+.rider-history-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rider-history-list > li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 14px; border: 1px solid var(--ea-line); border-radius: 16px; background: var(--ea-surface); }
+.rider-history-list small { display: block; color: var(--ea-muted); overflow-wrap: anywhere; }
+.rider-history-list time { color: var(--ea-muted); font-size: .8125rem; font-variant-numeric: tabular-nums; text-align: right; }
+
+@media (max-width: 767.98px) {
+  .logistics-accept-riders, .logistics-fork { grid-template-columns: minmax(0, 1fr); }
+  .logistics-workflow .logistics-actions :is(.logistics-action, .logistics-choice) { width: 100%; }
+  .logistics-workflow-icon { inline-size: 50px; block-size: 50px; border-radius: 16px; font-size: 1.45rem; }
+  .logistics-secondary > *, .logistics-secondary .btn, .logistics-return-form > summary { width: 100%; justify-content: center; }
+  .logistics-workflow .logistics-actions { width: 100%; }
+  .ea-app .order-page .workflow-facts.workflow-context { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ea-app .workflow-facts > div { padding: 12px 14px; }
+  .ea-app .workflow-facts > :is(.is-origin, .is-destination), .ea-app .workflow-facts > :first-child:has(+ .is-origin) { grid-column: 1 / -1; }
+  .ea-app .workflow-facts dd :is(.status-badge, .status-pill) { padding: 5px 10px; font-size: .85rem; }
+  .logistics-return-form[open] { flex-basis: 100%; }
+  .warehouse-day { width: 100%; }
+  .warehouse-day-form { flex: 1; }
+  .warehouse-day-form .ea-picker-trigger { width: 100%; }
+  .warehouse-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .warehouse-bulk-assign { flex-basis: 100%; justify-content: stretch; }
+  .warehouse-bulk-assign .form-select, .warehouse-bulk-assign .ea-picker-trigger { flex: 1; max-width: none; }
+  .warehouse-card-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .warehouse-assign { max-width: none; flex-basis: 100%; }
+  .warehouse-open { width: 100%; justify-content: center; }
+  .rider-task-actions .btn, .rider-task-actions form { flex: 1 1 auto; }
+  .rider-history-list > li { grid-template-columns: 34px minmax(0, 1fr); }
+  .rider-history-list time { grid-column: 2; text-align: left; }
+}
+
+.rider-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (prefers-reduced-motion: no-preference) { .warehouse-bulk { transition: border-color .15s ease, box-shadow .15s ease; } }
+.ea-app .btn.btn-success.logistics-action, .ea-app .rider-task-actions .btn.btn-success { background: var(--ea-success); border-color: var(--ea-success); color: var(--ea-on-color); }
+.ea-app .btn.btn-success.logistics-action:disabled { opacity: .55; }
+.warehouse-page .form-check-input:checked, .warehouse-page .form-check-input:indeterminate { background-color: var(--ea-success); border-color: var(--ea-success); }
+
+/* Listini e prenotazione: tariffa unica fuori regione e scelta del CAP. */
+.rate-general-note { display: flex; align-items: center; gap: 12px; grid-column: 1 / -1; margin: 0; padding: 12px 16px; border-radius: 16px; background: color-mix(in srgb, var(--ea-info) 9%, var(--ea-surface)); color: var(--ea-ink); }
+.rate-general-note[hidden] { display: none; }
+.rate-general-note .bi { flex: none; font-size: 1.3rem; color: var(--ea-info); }
+.rate-general-note strong { display: block; }
+.ea-app .staff-booking-form .postal-options { width: min(100%, 320px); max-width: 320px; margin: 0 0 14px; }
+.ea-app .staff-booking-form .territory-feedback { margin: 0 0 8px; }
+.ea-app .staff-booking-form .territory-feedback:empty { margin: 0; }
+.ea-app .staff-booking-form .postal-options[hidden] { display: none; }

@@ -6,6 +6,7 @@ use App\Actions\RecordEconomicAudit;
 use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
+use App\Support\RiderWorkload;
 use App\UserRole;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,7 @@ class SetUserRole extends Command
 
                 return self::FAILURE;
             }
-            if ($user->isStaff() && $role !== $user->role && Order::where('rider_id', $user->id)->whereNotIn('status', OrderStatus::closed())->exists()) {
+            if ($user->isStaff() && $role !== $user->role && (Order::where('rider_id', $user->id)->whereNotIn('status', OrderStatus::closed())->exists() || app(RiderWorkload::class)->exists($user->id))) {
                 $this->error('Riassegna le spedizioni attive prima di cambiare ruolo.');
 
                 return self::FAILURE;

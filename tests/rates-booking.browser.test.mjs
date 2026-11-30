@@ -50,6 +50,10 @@ test('Listini e ritiro: CAP inline, orari e contenuto nei viewport richiesti', {
         if (url.pathname === '/rates/quote') {
             const inactive = url.searchParams.get('city') === 'Caserta';
             response.setHeader('Content-Type', 'application/json');
+            if (url.searchParams.get('city') === 'Torino' && url.searchParams.get('postal_code') === '10100') {
+                response.end(JSON.stringify({ available: false, territory_valid: false, availability_status: 'unverified', price_cents: null, reason: '10100 non è più in uso a Torino: scegli il CAP della via di consegna.', postal_code_options: ['10121', '10128'] }));
+                return;
+            }
             response.end(JSON.stringify({ available: !inactive, territory_valid: true, availability_status: inactive ? 'inactive' : 'available', postal_code: inactive ? '81100' : '81031', price_cents: inactive ? null : 875, shipping_type: 'regional', delivery_time: '24 ore', reason: inactive ? 'Destinazione disattivata.' : null }));
             return;
         }
@@ -168,6 +172,21 @@ test('Listini e ritiro: CAP inline, orari e contenuto nei viewport richiesti', {
                 assert.equal(await evaluate('return document.querySelector("[data-booking-review]").disabled;'), true);
                 await fill('delivery_city', 'Aversa', '.staff-booking-form');
                 await waitFor('!document.querySelector("[data-booking-review]").disabled');
+                await fill('delivery_city', 'Torino', '.staff-booking-form');
+                await fill('delivery_postal_code', '10100', '.staff-booking-form');
+                await waitFor('document.querySelector(".postal-options .ea-picker-trigger")?.getClientRects().length');
+                assert.match(await evaluate('return document.querySelector("[data-territory-feedback]").textContent;'), /10100 non è più in uso/);
+                // Uscire da un campo appena toccato non deve ricreare l'elenco e chiuderlo mentre lo si apre.
+                await evaluate('const region=document.querySelector("[name=delivery_region]");region.focus();');
+                await send('Input.insertText', { text: 'Piemonte' });
+                await waitFor('document.querySelector("[data-shipping-quote]").dataset.state === "unavailable"');
+                await tap('.postal-options .ea-picker-trigger');
+                await waitFor('document.querySelector(".ea-picker-popup [role=option]")');
+                await new Promise(resolve => setTimeout(resolve, 900));
+                await check('elenco CAP ' + width);
+                assert.equal(await evaluate('const option=[...document.querySelectorAll(".ea-picker-popup [role=option]")].find(node=>node.textContent.includes("10128"));option?.click();return Boolean(option);'), true);
+                await waitFor('document.querySelector("[name=delivery_postal_code]").value === "10128"');
+                await waitFor('document.querySelector(".postal-options").hidden && document.querySelector("[data-shipping-quote]").dataset.state === "ready"');
                 await check('ritiro ' + width);
                 await tap('[data-dialog-open="cancel-order"]');
                 await waitFor('document.querySelector("#cancel-order").open');

@@ -43,7 +43,7 @@ class ShippingPriceController extends Controller
             if ($data['action'] === 'propose') {
                 abort_if($customer, 403);
                 abort_if($locked->price_state === 'awaiting_customer', 409, 'Attendi la risposta alla proposta aperta.');
-                $proposal = $locked->priceProposals()->create(['proposed_by' => $user->id, 'previous_price_cents' => $locked->quoted_price_cents, 'price_cents' => Money::cents($data['price']), 'reason' => $data['reason'], 'state' => 'pending']);
+                $proposal = $locked->priceProposals()->create(['proposed_by' => $user->id, 'previous_price_cents' => $locked->price_cents ?? $locked->quoted_price_cents, 'price_cents' => Money::cents($data['price']), 'reason' => $data['reason'], 'state' => 'pending']);
                 if (! $locked->checkout_key) {
                     $locked->price_cents = null;
                 }
