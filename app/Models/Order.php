@@ -92,6 +92,39 @@ class Order extends Model
             ->withExists(['payments as refunded' => fn ($payments) => $payments->verifiedRefund()]);
     }
 
+    /** Precarica gli imprevisti di consegna usati da customerCanPrintLabel(), evitando una query per ordine. */
+    #[Scope]
+    protected function withLabelEligibility(Builder $query): void
+    {
+        $query->withExists(['events as delivery_anomaly' => fn (Builder $events) => $events->whereIn('status', OrderStatus::deliveryAnomalies())]);
+    }
+
+    /** Ordini di cui il cliente può stampare l'etichetta: confermati, non ancora consegnati e senza imprevisti registrati. */
+    #[Scope]
+    protected function labelPrintableByCustomer(Builder $query): void
+    {
+        $query->where('orders.parcel_count', '>', 0)->whereIn('orders.status', OrderStatus::customerLabelPrintable())
+            ->whereDoesntHave('events', fn (Builder $events) => $events->whereIn('status', OrderStatus::deliveryAnomalies()));
+    }
+
+    public function customerCanPrintLabel(): bool
+    {
+        if ($this->parcel_count < 1 || ! in_array($this->status, OrderStatus::customerLabelPrintable(), true)) {
+            return false;
+        }
+        $anomaly = array_key_exists('delivery_anomaly', $this->getAttributes())
+            ? (bool) $this->getAttribute('delivery_anomaly')
+            : $this->events()->whereIn('status', OrderStatus::deliveryAnomalies())->exists();
+
+        return ! $anomaly;
+    }
+
+    /** Lo staff stampa l'etichetta dall'accettazione in poi, anche se l'ordine viene poi annullato. */
+    public function staffCanPrintLabel(): bool
+    {
+        return ! in_array($this->status, [OrderStatus::Received, OrderStatus::Rejected], true);
+    }
+
     public function priceTone(): string
     {
         return match ($this->price_state) {

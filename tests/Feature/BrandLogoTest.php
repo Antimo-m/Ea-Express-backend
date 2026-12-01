@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\User;
+use App\OrderStatus;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
@@ -38,7 +39,7 @@ class BrandLogoTest extends TestCase
     public function test_staff_sidebar_and_printed_label_show_the_inline_logo(): void
     {
         $this->actingAs(User::factory()->create(['role' => UserRole::Admin]));
-        $order = Order::factory()->create();
+        $order = Order::factory()->create(['status' => OrderStatus::Accepted]);
 
         $this->assertInlineLogo($this->get('/dashboard')->assertOk());
         $label = $this->get(route('labels.index', ['ids' => [$order->slug]]))->assertOk();

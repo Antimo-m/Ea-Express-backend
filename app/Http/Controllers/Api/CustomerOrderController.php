@@ -30,7 +30,7 @@ class CustomerOrderController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = app(CustomerOrderSelection::class)->query($request)->withDisplayIdentity()->withReceiptStatus()->withRiders()
+        $query = app(CustomerOrderSelection::class)->query($request)->withDisplayIdentity()->withReceiptStatus()->withLabelEligibility()->withRiders()
             ->withCount(['messages', 'messages as unread_messages_count' => fn ($q) => $q->whereNotNull('user_id')->whereNull('read_at')]);
 
         return CustomerOrderResource::collection($query->latest()->orderByDesc('id')->paginate(12)->withQueryString());

@@ -156,9 +156,9 @@ class ProductionRevisionTest extends TestCase
     public function test_customer_day_selection_counts_and_prints_all_filtered_owned_orders_only(): void
     {
         $customer = User::factory()->create(['role' => UserRole::Customer]);
-        $orders = Order::factory()->count(27)->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-10']);
-        Order::factory()->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-09']);
-        Order::factory()->create(['customer_id' => User::factory()->state(['role' => UserRole::Customer]), 'pickup_date' => '2026-11-10']);
+        $orders = Order::factory()->count(27)->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-10', 'status' => OrderStatus::Accepted]);
+        Order::factory()->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-09', 'status' => OrderStatus::Accepted]);
+        Order::factory()->create(['customer_id' => User::factory()->state(['role' => UserRole::Customer]), 'pickup_date' => '2026-11-10', 'status' => OrderStatus::Accepted]);
         $url = '/api/v1/customer/orders/labels?scope=filtered&day=2026-11-10';
         $this->actingAs($customer, 'customer')->getJson($url.'&preview=1')->assertOk()->assertJsonPath('count', 27);
         $this->getJson($url)->assertOk()->assertJsonCount(27, 'data');
@@ -169,8 +169,8 @@ class ProductionRevisionTest extends TestCase
     public function test_customer_day_preview_lists_each_owned_order_once_for_individual_selection(): void
     {
         $customer = User::factory()->create(['role' => UserRole::Customer]);
-        $orders = Order::factory()->count(13)->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-21']);
-        $foreign = Order::factory()->create(['customer_id' => User::factory()->state(['role' => UserRole::Customer]), 'pickup_date' => '2026-11-21']);
+        $orders = Order::factory()->count(13)->create(['customer_id' => $customer->id, 'pickup_date' => '2026-11-21', 'status' => OrderStatus::Accepted]);
+        $foreign = Order::factory()->create(['customer_id' => User::factory()->state(['role' => UserRole::Customer]), 'pickup_date' => '2026-11-21', 'status' => OrderStatus::Accepted]);
         $url = '/api/v1/customer/orders/labels?scope=filtered&day=2026-11-21&preview=1';
 
         $response = $this->actingAs($customer, 'customer')->getJson($url)->assertOk()->assertJsonPath('count', 13)->assertJsonCount(13, 'orders');

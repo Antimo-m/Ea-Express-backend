@@ -16,7 +16,7 @@ class CustomerLabelController extends Controller
     {
         if ($request->input('scope') === 'filtered') {
             $data = $request->validate(['day' => ['required', 'date_format:Y-m-d'], 'preview' => ['nullable', 'boolean']]);
-            $query = app(CustomerOrderSelection::class)->query($request)->whereDate('pickup_date', $data['day'])->where('parcel_count', '>', 0);
+            $query = app(CustomerOrderSelection::class)->query($request)->whereDate('pickup_date', $data['day'])->labelPrintableByCustomer();
             $count = (clone $query)->count();
             abort_if($count > 1000 || (clone $query)->sum('parcel_count') > 1000, 422, 'Il documento supera 1000 etichette. Restringi i filtri.');
             if ($request->boolean('preview')) {
@@ -33,13 +33,14 @@ class CustomerLabelController extends Controller
             }
             abort_if($count === 0, 422, 'Al momento non ci sono ordini da stampare');
 
-            return CustomerOrderResource::collection($query->withDisplayIdentity()->withReceiptStatus()->withRiders()->orderBy('pickup_date')->orderBy('id')->get());
+            return CustomerOrderResource::collection($query->withDisplayIdentity()->withReceiptStatus()->withLabelEligibility()->withRiders()->orderBy('pickup_date')->orderBy('id')->get());
         }
         $request->validate(['scope' => ['prohibited']]);
         $data = $request->validate(['ids' => ['required', 'array', 'list', 'min:1', 'max:100'], 'ids.*' => ['required', 'uuid', 'distinct']], ['ids.required' => 'Al momento non ci sono ordini da stampare', 'ids.min' => 'Al momento non ci sono ordini da stampare']);
-        $orders = Order::where('customer_id', $request->user()->id)->whereIn('slug', $data['ids'])->where('parcel_count', '>', 0)
-            ->withDisplayIdentity()->withReceiptStatus()->withRiders()->orderBy('pickup_date')->orderBy('id')->get();
+        $orders = Order::where('customer_id', $request->user()->id)->whereIn('slug', $data['ids'])
+            ->withDisplayIdentity()->withReceiptStatus()->withLabelEligibility()->withRiders()->orderBy('pickup_date')->orderBy('id')->get();
         abort_unless($orders->count() === count($data['ids']), 404);
+        abort_unless($orders->every(fn (Order $order): bool => $order->customerCanPrintLabel()), 422, 'L’etichetta si stampa dalla conferma dell’ordine fino alla consegna, se non ci sono stati imprevisti.');
         abort_if($orders->sum('parcel_count') > 500, 422, 'Stampa al massimo 500 colli per documento.');
 
         return CustomerOrderResource::collection($orders);

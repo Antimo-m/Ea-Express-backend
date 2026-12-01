@@ -23,7 +23,7 @@ class CustomerMessageController extends Controller
     public function conversations(Request $request, CustomerOrderSelection $selection, ConversationInbox $inbox): AnonymousResourceCollection
     {
         $filter = $request->validate(['filter' => ['nullable', 'in:all,unread,open,closed']])['filter'] ?? 'all';
-        $page = $inbox->paginate($selection->query($request), false, fn ($query) => $query->withDisplayIdentity()->withReceiptStatus()->withRiders()->with('latestMessage'), 12, 'page', $filter);
+        $page = $inbox->paginate($selection->query($request), false, fn ($query) => $query->withDisplayIdentity()->withReceiptStatus()->withLabelEligibility()->withRiders()->with('latestMessage'), 12, 'page', $filter);
 
         return CustomerOrderResource::collection($page);
     }

@@ -54,7 +54,7 @@ class EmptyLabelsTest extends TestCase
         $this->actingAs($customer, 'customer')->getJson('/api/v1/customer/orders/labels')->assertUnprocessable()->assertJsonValidationErrors('ids');
         $this->getJson('/api/v1/customer/orders/labels?'.http_build_query(['ids' => [$other->slug]]))->assertNotFound();
         $this->getJson('/api/v1/customer/orders/labels?'.http_build_query(['ids' => [$other->id]]))->assertUnprocessable();
-        $orders = Order::factory()->count(2)->create(['customer_id' => $customer->id, 'parcel_count' => 1]);
+        $orders = Order::factory()->count(2)->create(['customer_id' => $customer->id, 'parcel_count' => 1, 'status' => OrderStatus::Accepted]);
         $this->getJson('/api/v1/customer/orders/labels?'.http_build_query(['ids' => [$orders->first()->slug]]))->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.slug', $orders->first()->slug)->assertJsonMissingPath('data.0.id');
         $this->getJson('/api/v1/customer/orders/labels?'.http_build_query(['ids' => $orders->pluck('slug')->all()]))->assertOk()->assertJsonCount(2, 'data');
     }

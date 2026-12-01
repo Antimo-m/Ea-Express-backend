@@ -83,6 +83,26 @@ enum OrderStatus: string
         return [self::PickedUp, self::InTransit, self::OutForDelivery];
     }
 
+    /**
+     * Stati in cui il cliente può stampare l'etichetta: dalla conferma dell'ordine fino alla consegna.
+     *
+     * @return list<self>
+     */
+    public static function customerLabelPrintable(): array
+    {
+        return [self::Accepted, self::PickupScheduled, self::RiderArriving, self::PickedUp, self::InTransit, self::OutForDelivery];
+    }
+
+    /**
+     * Imprevisti di consegna: una volta registrati, il cliente non può più stampare l'etichetta anche se la spedizione riprende.
+     *
+     * @return list<self>
+     */
+    public static function deliveryAnomalies(): array
+    {
+        return [self::DeliveryAttempted, self::DeliveryIssue, self::Rescheduled];
+    }
+
     /** @return list<string> */
     public static function closed(): array
     {

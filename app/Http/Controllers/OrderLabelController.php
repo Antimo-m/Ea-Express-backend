@@ -88,7 +88,8 @@ class OrderLabelController extends Controller
         }
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['required', 'uuid', 'distinct']]);
         $orders = Order::visibleTo($request->user())->where('parcel_count', '>', 0)->whereIn('slug', $data['ids'])->orderBy('pickup_date')->orderBy('id')->get();
-        abort_unless($this->printable($request, $orders)->count() === count($data['ids']), 404);
+        abort_unless($orders->filter(fn (Order $order): bool => $order->recipientVisibleTo($request->user()))->count() === count($data['ids']), 404);
+        abort_unless($orders->every(fn (Order $order): bool => $order->staffCanPrintLabel()), 422, 'L’etichetta si stampa dopo l’accettazione dell’ordine.');
         abort_if($orders->sum('parcel_count') > 500, 422, 'Stampa al massimo 500 colli per documento.');
 
         return view('orders.labels', compact('orders'));
@@ -96,13 +97,14 @@ class OrderLabelController extends Controller
 
     /**
      * L'etichetta riporta destinatario e indirizzo: il Rider incaricato del solo ritiro non la può stampare.
+     * Prima dell'accettazione l'ordine non ha ancora un'etichetta valida.
      *
      * @param  Collection<int, Order>  $orders
      * @return Collection<int, Order>
      */
     private function printable(Request $request, Collection $orders): Collection
     {
-        return $orders->filter(fn (Order $order): bool => $order->recipientVisibleTo($request->user()))->values();
+        return $orders->filter(fn (Order $order): bool => $order->staffCanPrintLabel() && $order->recipientVisibleTo($request->user()))->values();
     }
 
     private function empty(Request $request): RedirectResponse
