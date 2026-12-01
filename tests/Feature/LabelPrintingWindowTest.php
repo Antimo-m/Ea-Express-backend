@@ -66,5 +66,6 @@ class LabelPrintingWindowTest extends TestCase
         $printable ? $response->assertOk()->assertSee($order->reference) : $response->assertUnprocessable();
         $page = $this->get(route('orders.show', $order))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/data-label-availability="data-label-availability" aria-disabled="'.($printable ? 'false' : 'true').'"/', $page);
+        $this->assertSame(! $printable, str_contains($page, 'data-label-message="L’etichetta sarà disponibile dopo l’accettazione dell’ordine."'));
     }
 }

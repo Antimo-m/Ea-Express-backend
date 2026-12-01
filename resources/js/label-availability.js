@@ -8,7 +8,7 @@ function notify(control) {
         status.setAttribute('role', 'status');
         control.parentElement.append(status);
     }
-    status.textContent = message;
+    status.textContent = control.dataset.labelMessage || message;
 }
 function sync(form) {
     const available = !!form.querySelector('input[name="ids[]"]:checked, input[type="hidden"][name="ids[]"]');
