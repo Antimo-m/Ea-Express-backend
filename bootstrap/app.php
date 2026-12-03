@@ -11,9 +11,11 @@ use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TrustAuthenticationProxies;
 use App\Support\AccessGuard;
 use App\Support\CanonicalUrl;
+use App\Support\QueueHeartbeatStale;
 use App\Support\SecurityEvent;
 use App\Support\StaffGatePass;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -51,6 +53,8 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         Integration::handles($exceptions);
+        // /up è pubblico: con la coda ferma ogni controllo fallirebbe, ma su Sentry basta un evento ogni 5 minuti.
+        $exceptions->throttle(fn (QueueHeartbeatStale $exception): Limit => Limit::perMinutes(5, 1));
         $exceptions->render(function (HttpException $exception, Request $request): ?Response {
             if (! $exception->getPrevious() instanceof AuthorizationException) {
                 return null;

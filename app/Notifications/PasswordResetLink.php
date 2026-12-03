@@ -18,6 +18,13 @@ class PasswordResetLink extends Notification implements ShouldBeEncrypted, Shoul
 {
     use Queueable;
 
+    public int $tries = 3;
+
+    public int $timeout = 30;
+
+    /** @var list<int> Secondi di attesa prima di riprovare, se il server SMTP chiude la connessione. */
+    public array $backoff = [10, 60];
+
     public function __construct(#[\SensitiveParameter] public string $token)
     {
         $this->afterCommit();

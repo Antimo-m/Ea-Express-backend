@@ -7,11 +7,13 @@ use App\Support\AuthUserProvider;
 use App\Support\CanonicalUrl;
 use App\Support\NotificationInbox;
 use App\Support\PostalCodeResolver;
+use App\Support\QueueHeartbeat;
 use App\Support\SecurityEvent;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +39,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(Login::class, function (Login $event): void {
             app(AccountSessionRevocation::class)->authorize(request(), $event->user, $event->guard);
         });
+        Event::listen(DiagnosingHealth::class, fn () => app(QueueHeartbeat::class)->ensureHealthy());
         Paginator::useBootstrapFive();
         Event::listen(Failed::class, function (Failed $event): void {
             SecurityEvent::record('login_failed', $event->user?->getAuthIdentifier());

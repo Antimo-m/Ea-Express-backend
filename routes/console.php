@@ -1,5 +1,7 @@
 <?php
 
+use App\Jobs\RecordQueueHeartbeat;
+use App\Support\QueueHeartbeat;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -17,6 +19,11 @@ Schedule::command('orders:queue-pickup-reminders evening')->dailyAt('18:00')->ti
 Schedule::command('orders:queue-pickup-reminders morning')->dailyAt('07:30')->timezone('Europe/Rome')->withoutOverlapping(30);
 
 Schedule::call(fn () => cache()->put('scheduler:last_seen_at', now()->timestamp, now()->addDays(2)))->name('scheduler-heartbeat')->everyMinute();
+
+// Un battito per coda ogni minuto: /up fallisce (e UptimeRobot avvisa) se il worker smette di elaborarlo.
+foreach (app(QueueHeartbeat::class)->monitoredQueues() as ['connection' => $connection, 'queue' => $queue]) {
+    Schedule::job(new RecordQueueHeartbeat($queue), $queue, $connection)->name("queue-heartbeat:{$queue}")->everyMinute();
+}
 
 if (config('backup.enabled')) {
     $local = config('backup.mode') === 'local';
