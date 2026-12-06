@@ -11,6 +11,7 @@ use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Foundation\Vite;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Symfony\Component\HttpFoundation\Request;
 
@@ -23,6 +24,9 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
+        // Nessuna chiamata HTTP reale dai test (Turnstile, password violate, servizi futuri): ogni richiesta va simulata con Http::fake().
+        Http::preventStrayRequests();
+
         if ($directory = getenv('EA_UI_FIXTURE_DIR')) {
             $this->app->make(Vite::class)->useHotFile($directory.'/vite.hot');
         }
@@ -32,8 +36,26 @@ abstract class TestCase extends BaseTestCase
     protected function setUpTraits()
     {
         $this->assertIsolatedDatabase();
+        self::assertIsolatedServices();
 
         return parent::setUpTraits();
+    }
+
+    /**
+     * Ambiente, posta e monitoraggio dei test: nessuna email reale, nessun evento verso Sentry, mai l'ambiente di sviluppo.
+     * Un errore qui ferma la suite prima di qualsiasi invio.
+     */
+    public static function assertIsolatedServices(): void
+    {
+        $problems = array_filter([
+            app()->environment('testing') ? null : 'ambiente '.app()->environment(),
+            config('mail.default') === 'array' ? null : 'mailer '.config('mail.default'),
+            config('auth_security.otp.mailer') === 'array' ? null : 'mailer OTP '.config('auth_security.otp.mailer'),
+            blank(config('sentry.dsn')) ? null : 'DSN Sentry impostato',
+        ]);
+        if ($problems !== []) {
+            throw new \RuntimeException('Test interrotti: servizi non isolati ('.implode(', ', $problems).').');
+        }
     }
 
     /**

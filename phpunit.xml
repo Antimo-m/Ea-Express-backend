@@ -22,7 +22,7 @@
         <env name="AUTH_PASSWORD_BREACH_CHECK" value="false" force="true"/>
         <env name="AUTH_SECURITY_STORE" value="array" force="true"/>
         <env name="AUTH_ALERT_QUEUE_CONNECTION" value="database" force="true"/>
-        <env name="APP_ENV" value="testing"/>
+        <env name="APP_ENV" value="testing" force="true"/>
         <env name="SMS_VERIFICATION_ENABLED" value="true" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
@@ -31,12 +31,21 @@
         <env name="DB_CONNECTION" value="sqlite"/>
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
-        <env name="MAIL_MAILER" value="array"/>
-        <env name="AUTH_OTP_MAILER" value="array"/>
+        <env name="MAIL_MAILER" value="array" force="true"/>
+        <env name="AUTH_OTP_MAILER" value="array" force="true"/>
+        <env name="SENTRY_LARAVEL_DSN" value="" force="true"/>
+        <env name="SENTRY_DSN" value="" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Laravel legge prima $_SERVER: senza queste righe una variabile della shell (es. APP_ENV=local o
+             MAIL_MAILER=smtp) prevarrebbe su force="true" e i test userebbero .env e la posta di sviluppo. -->
+        <server name="APP_ENV" value="testing" force="true"/>
+        <server name="MAIL_MAILER" value="array" force="true"/>
+        <server name="AUTH_OTP_MAILER" value="array" force="true"/>
+        <server name="SENTRY_LARAVEL_DSN" value="" force="true"/>
+        <server name="SENTRY_DSN" value="" force="true"/>
     </php>
 </phpunit>
