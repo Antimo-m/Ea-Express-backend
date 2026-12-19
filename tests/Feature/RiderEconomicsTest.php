@@ -5,12 +5,12 @@ namespace Tests\Feature;
 use App\Models\Expense;
 use App\Models\Order;
 use App\Models\PaymentEntry;
-use App\Models\ReceiptDeclaration;
 use App\Models\User;
 use App\OrderStatus;
 use App\UserRole;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -53,33 +53,30 @@ class RiderEconomicsTest extends TestCase
         $this->actingAs($this->admin)->post(route('rider-operations.expenses.store'), ['description' => 'Admin', 'amount' => '5', 'spent_on' => '2026-11-21'])->assertNotFound();
     }
 
-    public function test_receipt_confirmation_is_a_signal_and_the_admin_registration_creates_one_movement(): void
+    public function test_riders_have_no_receipt_declaration_and_only_the_admin_registers_the_full_tariff(): void
     {
         $order = $this->delivered($this->rider);
-        $this->actingAs($this->rider)->post(route('rider-operations.receipts.declare', $order), ['amount' => '5,00', 'note' => 'Contanti'])->assertRedirect(route('rider-operations.mine'));
-        $declaration = ReceiptDeclaration::sole();
-        $this->assertSame(['pending', 500, $this->rider->id], [$declaration->state, $declaration->amount_cents, $declaration->rider_id]);
-        $this->assertSame(0, PaymentEntry::count(), 'La conferma del Rider non registra incassi.');
-        $this->assertNull($order->fresh()->paid_at);
-        $this->assertSame(1, $this->admin->notifications()->count());
-        $this->post(route('rider-operations.receipts.declare', $order), ['amount' => '5,00'])->assertStatus(409);
+        $this->actingAs($this->rider)->get(route('rider-operations.mine'))->assertOk()
+            ->assertDontSee('Incassi da confermare')->assertDontSee('Conferma incasso')->assertDontSee('/my-operations/receipts/', false);
+        $this->post('/my-operations/receipts/'.$order->slug, ['amount' => '5,00', 'note' => 'Contanti'])->assertNotFound();
+        $this->assertFalse(Route::has('rider-operations.receipts.declare'));
+        $this->assertSame([0, 0], [PaymentEntry::count(), $this->admin->notifications()->count()]);
 
         $this->actingAs($this->admin)->postJson(route('payments.store', $order), ['action' => 'receive', 'version' => $order->fresh()->version])->assertOk();
-        $this->assertSame(1, PaymentEntry::where('order_id', $order->id)->count(), 'Un solo movimento: quello registrato dall’Admin.');
-        $this->assertSame(['confirmed', $this->admin->id], [$declaration->fresh()->state, $declaration->fresh()->handled_by]);
-        $this->actingAs($this->rider)->post(route('rider-operations.receipts.declare', $order), ['amount' => '5,00'])->assertNotFound();
+        $this->assertSame([1, 500], [PaymentEntry::where('order_id', $order->id)->count(), (int) PaymentEntry::where('order_id', $order->id)->sum('amount_cents')]);
+        $this->assertNotNull($order->fresh()->paid_at);
     }
 
-    public function test_rider_cannot_confirm_receipts_of_other_riders_or_register_admin_receipts(): void
+    public function test_riders_cannot_register_receipts_and_the_removed_endpoint_is_not_found_for_anyone(): void
     {
         $other = User::factory()->create(['role' => UserRole::Rider]);
         $foreign = $this->delivered($other);
-        $this->actingAs($this->rider)->post(route('rider-operations.receipts.declare', $foreign), ['amount' => '5'])->assertNotFound();
         $mine = $this->delivered($this->rider);
-        $this->post(route('rider-operations.receipts.declare', $mine), ['amount' => '0'])->assertSessionHasErrors('amount');
+        $this->actingAs($this->rider)->post('/my-operations/receipts/'.$foreign->slug, ['amount' => '5'])->assertNotFound();
         $this->assertContains($this->postJson(route('payments.store', $mine), ['action' => 'receive', 'version' => 1])->getStatusCode(), [403, 429]);
-        $this->assertSame(0, ReceiptDeclaration::count() + PaymentEntry::count());
-        $this->actingAs($this->admin)->post(route('rider-operations.receipts.declare', $mine), ['amount' => '5'])->assertNotFound();
+        $this->actingAs($this->admin)->post('/my-operations/receipts/'.$mine->slug, ['amount' => '5'])->assertNotFound();
+        $this->assertSame(0, PaymentEntry::count());
+        $this->assertNull($mine->fresh()->paid_at);
     }
 
     public function test_final_income_includes_non_cash_receipts_and_reports_the_cash_share(): void
@@ -96,19 +93,18 @@ class RiderEconomicsTest extends TestCase
             ->assertSee('€ 13,00')->assertSee('di cui € 5,00 in contanti', false);
     }
 
-    public function test_available_balance_is_final_income_minus_rider_expenses_without_declarations(): void
+    public function test_available_balance_is_final_income_minus_rider_expenses_and_ignores_unregistered_deliveries(): void
     {
         $paid = $this->delivered($this->rider, 12500);
-        $declared = $this->delivered($this->rider, 700);
+        $this->delivered($this->rider, 700);
         $this->actingAs($this->admin)->postJson(route('payments.store', $paid), ['action' => 'receive', 'version' => $paid->fresh()->version])->assertOk();
         $this->actingAs($this->rider)->post(route('rider-operations.expenses.store'), ['description' => 'Carburante', 'amount' => '20', 'spent_on' => '2026-11-21', 'submission_key' => (string) Str::uuid()]);
-        $this->post(route('rider-operations.receipts.declare', $declared), ['amount' => '7']);
         Expense::factory()->create(['user_id' => $this->admin->id, 'amount_cents' => 999, 'spent_on' => '2026-11-21']);
 
         $response = $this->get(route('rider-operations.mine'))->assertOk()
-            ->assertViewHas('balance', fn (array $balance): bool => $balance['income'] === 12500 && $balance['expenses'] === 2000 && $balance['available'] === 10500 && $balance['declared_cents'] === 700)
+            ->assertViewHas('balance', fn (array $balance): bool => $balance['income'] === 12500 && $balance['expenses'] === 2000 && $balance['available'] === 10500 && array_keys($balance) === ['income', 'cash', 'expenses', 'available'])
             ->assertSeeInOrder(['Entrate finali', '€ 125,00', 'Spese', '€ 20,00', 'Saldo disponibile', '€ 105,00'])->assertDontSee('Netto finale disponibile')
-            ->assertSee('1 conferma d’incasso in attesa dell’Admin', false)
+            ->assertDontSee('conferma d’incasso')->assertDontSee('Incassi da confermare')
             ->assertDontSee('Ancora da regolarizzare')->assertDontSee('Sospesi in entrata')->assertDontSee('Incassi da registrare')
             ->assertSee('data-workspace-region="rider-wallet"', false)->assertDontSee('La spesa viene registrata a tuo nome');
         $this->actingAs($this->admin)->get(route('rider-operations.show', $this->rider))->assertOk()

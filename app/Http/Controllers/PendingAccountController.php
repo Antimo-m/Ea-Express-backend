@@ -23,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PendingAccountController extends Controller
@@ -30,7 +31,7 @@ class PendingAccountController extends Controller
     public function index(Request $request): View
     {
         abort_unless($request->user()->role === UserRole::Admin, 403);
-        $data = $request->validate(['customer_id' => ['nullable', 'uuid', 'exists:users,slug'], 'slug' => ['nullable', 'uuid'], 'direction' => ['nullable', 'in:incoming,outgoing'], 'state' => ['nullable', 'in:outstanding,all,open,partially_paid,paid,cancelled'], 'q' => ['nullable', 'string', 'max:150'], 'sort' => ['nullable', 'in:recent,due,remaining']]);
+        $data = $request->validate(['customer_id' => ['nullable', 'uuid', 'exists:users,slug'], 'slug' => ['nullable', 'uuid'], 'direction' => ['nullable', 'in:incoming,outgoing'], 'state' => ['nullable', 'in:outstanding,all,open,partially_paid,paid,cancelled'], 'q' => ['nullable', 'string', 'max:150'], 'sort' => ['nullable', 'in:recent,due,remaining'], 'order' => ['nullable', 'string', 'max:64']]);
         $selectedState = $data['state'] ?? (isset($data['slug']) ? 'all' : 'outstanding');
         $data = PublicReferences::ids($data);
         $query = PendingAccount::query()->when($data['customer_id'] ?? null, fn ($q, $id) => $q->where('customer_id', $id))->when($data['slug'] ?? null, fn ($q, $slug) => $q->where('slug', $slug))
@@ -48,7 +49,9 @@ class PendingAccountController extends Controller
         $accounts = $list->orderByDesc('id')->paginate(20)->withQueryString();
         $customers = User::where('role', UserRole::Customer)->orderBy('name')->get(['id', 'slug', 'name', 'email', 'business_type', 'business_description', 'is_active']);
 
-        return view('pending.index', compact('accounts', 'totals', 'customers', 'selectedState'));
+        $prefill = isset($data['order']) ? $this->orderPrefill($data['order']) : null;
+
+        return view('pending.index', compact('accounts', 'totals', 'customers', 'selectedState', 'prefill'));
     }
 
     public function store(PendingAccountRequest $request): JsonResponse|RedirectResponse
@@ -69,9 +72,7 @@ class PendingAccountController extends Controller
                 abort_if($order->payments()->where('amount_cents', '<', 0)->whereNull('original_entry_id')->exists(), 409, 'Storni storici senza collegamento: riconcilia i movimenti prima di registrare altri incassi.');
                 $remaining = $order->price_cents - (int) PaymentEntry::where('order_id', $order->id)->sum('amount_cents');
                 abort_if($order->receiptReversals()->whereNotNull('restored_at')->whereHas('payments', fn ($q) => $q->where('kind', 'refund'))->exists(), 409, 'Registra il nuovo incasso dopo rimborso dal Bilancio.');
-                abort_unless($data['direction'] === 'incoming' && $order->status === OrderStatus::Delivered && $order->price_cents !== null && ! $order->paid_at && ! $order->receipt_voided_at && $remaining === $cents, 422, 'Per una spedizione usa il residuo esatto di una consegna non saldata, in entrata.');
-                abort_if(PendingAccount::where('order_id', $order->id)->exists(), 409, 'Esiste già un sospeso per questa spedizione.');
-                abort_if((int) $data['customer_id'] !== $order->customer_id, 422, 'Il cliente non corrisponde alla spedizione.');
+                $this->assertLinkable($order, $data, $cents, $remaining);
                 $data['customer_id'] = $order->customer_id;
             }
             abort_unless(User::whereKey($data['customer_id'])->where('role', UserRole::Customer)->lockForUpdate()->first(), 422, 'Seleziona un account cliente valido.');
@@ -192,6 +193,63 @@ class PendingAccountController extends Controller
         }, 3);
 
         return $this->response($request, 'Pagamento registrato una sola volta nel bilancio.');
+    }
+
+    /**
+     * Regole approvate per collegare un sospeso a una spedizione, ciascuna con il proprio messaggio:
+     * in entrata, consegna effettuata, non incassata né stornata, un solo sospeso, stesso cliente, residuo esatto.
+     * Tariffa approvata e presente sono già verificate da OrderPrice::assertApproved().
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function assertLinkable(Order $order, array $data, int $cents, int $remaining): void
+    {
+        $reference = $order->reference;
+        $fail = fn (string $field, string $message): never => throw ValidationException::withMessages([$field => $message]);
+        if ($data['direction'] !== 'incoming') {
+            $fail('direction', 'Un sospeso collegato a una spedizione è sempre in entrata: è il cliente a dover pagare la tariffa.');
+        }
+        if ($order->status !== OrderStatus::Delivered) {
+            $fail('order_id', 'La spedizione '.$reference.' non è ancora consegnata (stato: '.$order->status->label().'). Il sospeso si collega solo a una consegna effettuata e non incassata.');
+        }
+        if ($order->receipt_voided_at) {
+            $fail('order_id', 'L’incasso della spedizione '.$reference.' è stornato: ripristinalo dal Bilancio prima di creare un sospeso.');
+        }
+        if ($order->paid_at) {
+            $fail('order_id', 'La spedizione '.$reference.' risulta già incassata: non c’è un residuo da seguire.');
+        }
+        abort_if(PendingAccount::where('order_id', $order->id)->exists(), 409, 'Esiste già un sospeso per questa spedizione.');
+        if ((int) $data['customer_id'] !== $order->customer_id) {
+            $fail('customer_id', 'Il cliente scelto non corrisponde alla spedizione '.$reference.'.');
+        }
+        if ($remaining !== $cents) {
+            $fail('amount', 'L’importo deve essere il residuo esatto della spedizione '.$reference.': '.Money::format($remaining).'.'
+                .($order->shipping_type === 'external' ? ' Per le spedizioni fuori regione è la tariffa pagata dal cliente, non il margine EA-Express.' : ''));
+        }
+    }
+
+    /**
+     * Dati per «Crea sospeso» dalla riga del Bilancio: cliente, codice e residuo della spedizione. Il controllo resta alla registrazione.
+     * Una spedizione che ha già il suo sospeso non riapre il modulo (per esempio ricaricando la pagina dopo averlo registrato).
+     *
+     * @return array{customer: ?string, order: string, amount: ?string, subject: string, description: string}|null
+     */
+    private function orderPrefill(string $code): ?array
+    {
+        $order = Order::findByCode($code);
+        if (! $order || PendingAccount::where('order_id', $order->id)->exists()) {
+            return null;
+        }
+        $remaining = $order->price_cents === null ? null : $order->price_cents - (int) PaymentEntry::where('order_id', $order->id)->sum('amount_cents');
+        $delivered = $order->delivered_at ? ' consegnata il '.$order->delivered_at->timezone('Europe/Rome')->format('d/m/Y') : '';
+
+        return [
+            'customer' => $order->customer?->slug,
+            'order' => $order->reference,
+            'amount' => $remaining !== null && $remaining > 0 ? number_format($remaining / 100, 2, '.', '') : null,
+            'subject' => 'Spedizione '.$order->reference,
+            'description' => 'Residuo della tariffa della spedizione '.$order->reference.$delivered.'.',
+        ];
     }
 
     /** @return array<string,array<mixed>> */

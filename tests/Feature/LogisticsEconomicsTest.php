@@ -143,8 +143,8 @@ class LogisticsEconomicsTest extends TestCase
         $this->assertSame([0, 0, 0, 1], [$balance->viewData('registeredIncome'), $balance->viewData('outstanding'), $balance->viewData('cashBalance'), $balance->viewData('registerEntries')->total()]);
         $this->assertSame(0, $balance->viewData('orders')->total(), 'Nessun incasso mancante.');
         $balance->assertSee($order->reference);
-        $this->actingAs($this->angelo, 'web')->get(route('rider-operations.mine'))->assertOk()->assertSee('Nessun incasso da confermare');
-        $this->postJson(route('rider-operations.receipts.declare', $order), ['amount' => '50'])->assertNotFound();
+        $this->actingAs($this->angelo, 'web')->get(route('rider-operations.mine'))->assertOk()->assertDontSee('Incassi da confermare');
+        $this->postJson('/my-operations/receipts/'.$order->slug, ['amount' => '50'])->assertNotFound();
         $this->artisan('receipts:audit')->assertSuccessful();
         $portal = $this->actingAs($customer, 'customer')->getJson('/api/v1/customer/orders/'.$order->slug)->assertOk();
         $portal->assertJsonPath('data.agreed_price_cents', 0)->assertJsonPath('data.price_label', 'Prezzo accettato')->assertJsonPath('data.receipt.state', 'paid')->assertJsonPath('data.total_cents', 5000);

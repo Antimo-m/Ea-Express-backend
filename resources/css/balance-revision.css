@@ -128,3 +128,28 @@
 .finance-liquidity .liquidity-flows dt { flex-wrap: wrap; row-gap: 2px; }
 .finance-liquidity .liquidity-flows dt small { flex-basis: 100%; }
 .money-row-detail .movement-actions .btn { white-space: nowrap; }
+
+/* Incassi da registrare: «Tutte, anche arretrate», «Del periodo», «Ordina per» e «Ordina» su una riga, alti come i filtri
+   (38px, 44px sotto i 768px). Sul telefono due righe ordinate: vista sopra, ordinamento sotto, senza scorrimento orizzontale. */
+.finance-workspace .data-panel-actions:has(> .receipt-scope) { --receipt-control-height: 38px; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.finance-workspace .receipt-scope { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; }
+.finance-workspace .receipt-scope > .btn, .finance-workspace .register-sort > .btn { display: inline-flex; align-items: center; justify-content: center; block-size: var(--receipt-control-height); min-block-size: var(--receipt-control-height); padding: 0 14px; line-height: 1.2; white-space: nowrap; }
+.finance-workspace .register-sort { flex-wrap: nowrap; align-items: center; gap: 8px; margin: 0; }
+.finance-workspace .register-sort label { margin: 0; white-space: nowrap; }
+.finance-workspace .register-sort .ea-picker-trigger { block-size: var(--receipt-control-height); min-block-size: var(--receipt-control-height); padding-block: 0; }
+@media (max-width: 767.98px) { .finance-workspace .data-panel-actions:has(> .receipt-scope) { --receipt-control-height: 44px; } }
+@media (max-width: 575.98px) {
+  .finance-workspace .data-panel-actions:has(> .receipt-scope) { display: grid; grid-template-columns: minmax(0, 1fr); inline-size: 100%; gap: 10px; }
+  .finance-workspace .receipt-scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .finance-workspace .receipt-scope > .btn { inline-size: auto; min-width: 0; padding-inline: 8px; }
+  .finance-workspace .register-sort { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .finance-workspace .register-sort .ea-picker-trigger { inline-size: 100%; }
+}
+@media (max-width: 359.98px) {
+  .finance-workspace .register-sort { grid-template-columns: minmax(0, 1fr) auto; }
+  .finance-workspace .register-sort label { grid-column: 1 / -1; }
+}
+
+/* Card degli incassi (telefono e tablet): con il menu «···» aperto la card passa sopra le successive, così le voci
+   («Crea sospeso», «Storna incasso», «Storico dell’incasso») non restano coperte dalla card sotto. */
+.finance-workspace .cash-movement:has(.row-actions-menu[open]) { z-index: 5; }

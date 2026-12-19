@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use LogicException;
 
 #[Fillable(['shipping_type', 'delivery_province', 'delivery_region', 'weight_kg', 'max_dimension_cm', 'delivery_zone', 'pickup_street_number', 'pickup_postal_code', 'delivery_street_number', 'delivery_postal_code', 'package_type', 'package_description', 'packages', 'store_name', 'contact_email', 'recipient_name', 'recipient_phone', 'pickup_address', 'pickup_city', 'delivery_address', 'delivery_city', 'pickup_date', 'pickup_from', 'pickup_to', 'delivery_window', 'parcel_count', 'content_description', 'category', 'urgency', 'notes', 'customer_notes', 'sender_type', 'business_type', 'business_description'])]
@@ -210,6 +211,22 @@ class Order extends Model
         return $this->hasOne(PendingAccount::class);
     }
 
+    /** Codice da cercare: senza spazi, il codice visibile (EA-…) in maiuscolo e l'identificativo pubblico in minuscolo. */
+    public static function normalizeCode(string $code): string
+    {
+        $compact = (string) preg_replace('/\s+/u', '', $code);
+
+        return Str::isUuid($compact) ? Str::lower($compact) : Str::upper($compact);
+    }
+
+    /** Spedizione dal codice visibile (EA-…) o dall'identificativo pubblico, scritti in qualunque forma. */
+    public static function findByCode(string $code): ?self
+    {
+        $normalized = self::normalizeCode($code);
+
+        return $normalized === '' ? null : self::query()->where(Str::isUuid($normalized) ? 'slug' : 'reference', $normalized)->first();
+    }
+
     public function creator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
@@ -279,11 +296,6 @@ class Order extends Model
     public function scheduleEvents(): HasMany
     {
         return $this->hasMany(OrderEvent::class)->whereNull('delay_action')->where(fn ($query) => $query->whereNotNull('schedule_change')->orWhere('status', OrderStatus::Rescheduled))->orderBy('created_at')->orderBy('id');
-    }
-
-    public function receiptDeclarations(): HasMany
-    {
-        return $this->hasMany(ReceiptDeclaration::class);
     }
 
     public function deliveryEvent(): HasOne

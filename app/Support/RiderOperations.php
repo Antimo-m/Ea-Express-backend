@@ -8,7 +8,6 @@ use App\Models\Order;
 use App\Models\OrderEvent;
 use App\Models\PaymentEntry;
 use App\Models\PendingAccount;
-use App\Models\ReceiptDeclaration;
 use App\OrderStatus;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -174,9 +173,8 @@ class RiderOperations
      * - di cui contanti = quota in contanti delle stesse entrate, al netto dei rimborsi pagati;
      * - spese = spese registrate dal Rider nel periodo (non annullate);
      * - saldo disponibile = entrate finali − spese. Le entrate non contengono spese, quindi non vengono sottratte due volte.
-     * Le conferme d'incasso inviate dal Rider sono segnalazioni: restano fuori finché l'Admin non registra l'incasso.
      *
-     * @return array{income: int, cash: int, expenses: int, available: int, declared_cents: int, declared_count: int}
+     * @return array{income: int, cash: int, expenses: int, available: int}
      */
     public function riderBalance(ReportingPeriod $period, int $riderId): array
     {
@@ -184,16 +182,8 @@ class RiderOperations
         $totals = app(ReceiptLedger::class)->shareTotals(PaymentEntry::whereHas('order', $attributed)->whereBetween('created_at', $period->utcRange()));
         $expenses = (int) Expense::whereNull('voided_at')->where('user_id', $riderId)
             ->where('spent_on', '>=', $period->start->toDateString())->where('spent_on', '<', $period->end->copy()->addDay()->toDateString())->sum('amount_cents');
-        $declared = ReceiptDeclaration::where('rider_id', $riderId)->where('state', 'pending')->toBase()->selectRaw('COUNT(*) AS total, COALESCE(SUM(amount_cents), 0) AS cents')->first();
 
-        return ['income' => $totals['net'], 'cash' => $totals['cash'], 'expenses' => $expenses, 'available' => $totals['net'] - $expenses, 'declared_cents' => (int) $declared->cents, 'declared_count' => (int) $declared->total];
-    }
-
-    /** Consegne attribuite al Rider con incasso non ancora registrato dall'Admin. */
-    public function receiptsToConfirm(int $riderId): Builder
-    {
-        return $this->attributedToRider(Order::query()->where('status', OrderStatus::Delivered), $riderId)
-            ->whereNull('paid_at')->whereNull('receipt_voided_at')->where('price_cents', '>', 0);
+        return ['income' => $totals['net'], 'cash' => $totals['cash'], 'expenses' => $expenses, 'available' => $totals['net'] - $expenses];
     }
 
     public function query(Carbon $date, ?int $riderId = null, ?string $zone = null, ?Carbon $end = null): Builder

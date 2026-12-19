@@ -23,9 +23,12 @@ return [
     'after_or_equal' => 'Il campo :attribute deve essere uguale o successivo a :date.',
     'required_if' => 'Il campo :attribute è obbligatorio per questa operazione.',
     'between' => ['numeric' => 'Il campo :attribute deve essere compreso tra :min e :max.'],
+    'uuid' => 'Il campo :attribute deve contenere un identificativo valido.',
     'attributes' => [
         'phone' => 'cellulare', 'code' => 'codice OTP', 'body' => 'messaggio', 'amount' => 'importo', 'description' => 'descrizione', 'spent_on' => 'data della spesa', 'month' => 'mese', 'from' => 'data iniziale', 'to' => 'data finale',
         'store_name' => 'negozio / cliente', 'recipient_name' => 'destinatario', 'recipient_phone' => 'telefono', 'pickup_address' => 'indirizzo di ritiro', 'pickup_city' => 'comune di ritiro', 'delivery_address' => 'indirizzo di consegna', 'delivery_city' => 'comune di consegna', 'pickup_date' => 'data di ritiro', 'pickup_from' => 'inizio fascia di ritiro', 'pickup_to' => 'fine fascia di ritiro', 'parcel_count' => 'numero colli', 'category' => 'categoria', 'urgency' => 'urgenza', 'price' => 'importo', 'note' => 'motivo', 'public_note' => 'aggiornamento pubblico', 'estimated_at' => 'nuova previsione', 'status' => 'stato', 'version' => 'versione ordine',
+
+        'order_id' => 'riferimento ordine', 'customer_id' => 'cliente',
 
         'name' => 'nome e cognome',
         'first_name' => 'nome',

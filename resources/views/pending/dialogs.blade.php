@@ -1,18 +1,18 @@
-<x-ui.modal id="pending-create" title="Registra sospeso" description="Registra un credito o un debito e i riferimenti utili per seguirlo."><div class="modal-content-area"><form method="post" action="{{ route('pending.store') }}" class="form-stack pending-create-form mt-3" data-financial-form>@csrf
+<x-ui.modal id="pending-create" title="Registra sospeso" :description="$prefill ? 'Sospeso per la spedizione '.$prefill['order'].': controlla i dati precompilati e conferma.' : 'Registra un credito o un debito e i riferimenti utili per seguirlo.'" :data-dialog-initial="$prefill ? 'true' : null"><div class="modal-content-area"><form method="post" action="{{ route('pending.store') }}" class="form-stack pending-create-form mt-3" data-financial-form>@csrf
     <fieldset class="pending-form-group"><legend>Cliente e importo</legend>
         <div class="pending-form-grid pending-form-grid--amount">
-            <div class="pending-span-full"><label class="form-label" for="customer_id">Cliente / Account <span class="required-marker" aria-hidden="true">*</span></label><select class="form-select" id="customer_id" name="customer_id" required><option value="">Seleziona un cliente</option>@foreach($customers as $customer)<option value="{{ $customer->slug }}">{{ $customer->name }} · {{ $customer->email }}@if($customer->business_type) · {{ $customer->business_type }}@endif @unless($customer->is_active) · Disattivato @endunless</option>@endforeach</select></div>
+            <div class="pending-span-full"><label class="form-label" for="customer_id">Cliente / Account <span class="required-marker" aria-hidden="true">*</span></label><select class="form-select" id="customer_id" name="customer_id" required><option value="">Seleziona un cliente</option>@foreach($customers as $customer)<option value="{{ $customer->slug }}" @selected(($prefill['customer'] ?? null) === $customer->slug)>{{ $customer->name }} · {{ $customer->email }}@if($customer->business_type) · {{ $customer->business_type }}@endif @unless($customer->is_active) · Disattivato @endunless</option>@endforeach</select></div>
             <div><label for="direction" class="form-label">Direzione</label><select class="form-select" name="direction" id="direction"><option value="incoming">Entrata · il cliente deve pagare EA-Express</option><option value="outgoing">Uscita · EA-Express deve pagare il cliente</option></select></div>
-            <x-ui.field name="amount" label="Importo (€)" inputmode="decimal" required/>
-            <div class="pending-span-full"><x-ui.field name="subject" label="Soggetto" required maxlength="150"/></div>
-            <div class="pending-span-full"><x-ui.field name="description" label="Descrizione" required maxlength="500"/></div>
+            <x-ui.field name="amount" label="Importo (€)" inputmode="decimal" :value="$prefill['amount'] ?? null" required/>
+            <div class="pending-span-full"><x-ui.field name="subject" label="Soggetto" :value="$prefill['subject'] ?? null" required maxlength="150"/></div>
+            <div class="pending-span-full"><x-ui.field name="description" label="Descrizione" :value="$prefill['description'] ?? null" required maxlength="500"/></div>
         </div>
     </fieldset>
     <fieldset class="pending-form-group"><legend>Date e riferimenti</legend>
         <div class="pending-form-grid">
             <x-ui.field name="occurred_on" label="Data" type="date" :value="now('Europe/Rome')->toDateString()" required/>
             <x-ui.field name="due_on" label="Scadenza" type="date"/>
-            <div class="pending-span-full"><x-ui.field name="order_id" label="Riferimento ordine (facoltativo)" help="Per un ordine consegnato, inserisci il residuo esatto. Il saldo verrà registrato anche nei suoi incassi."/></div>
+            <div class="pending-span-full"><x-ui.field name="order_id" label="Riferimento ordine (facoltativo)" :value="$prefill['order'] ?? null" :placeholder="\App\Rules\OrderReference::Example" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="characters" :help="'Codice della spedizione, ad esempio '.\App\Rules\OrderReference::Example.' (lo trovi nell’ordine e nel Bilancio). Solo per consegne non ancora incassate, in entrata: l’importo deve essere il residuo esatto e i pagamenti entreranno anche negli incassi della spedizione.'"/></div>
             <div class="pending-span-full"><x-ui.field name="notes" label="Note" maxlength="4000"/></div>
         </div>
     </fieldset>
