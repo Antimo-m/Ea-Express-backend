@@ -17,6 +17,10 @@
         @endunless
         @if($order->receipt_voided_at && (int) $order->payments_sum_cash_cents > 0)<x-ui.icon-button action="receive" label="Registra rimborso pagato" :data-dialog-open="'receipt-refund-'.$order->slug" :aria-controls="'receipt-refund-'.$order->slug" aria-haspopup="dialog" text />@endif
         <details class="row-actions-menu"><summary class="icon-button" aria-label="Altre operazioni per {{ $order->reference }}" title="Altre operazioni"><x-ui.icon name="three-dots" /></summary><div class="row-actions-popover">
+            {{-- Consegna non incassata e senza sospeso: il modulo dei Sospesi si apre con cliente, codice e residuo già compilati. --}}
+            @unless($order->paid_at || $order->receipt_voided_at || $order->price_cents === null || $order->pendingAccount)
+                <a class="btn btn-outline-secondary btn-sm" href="{{ route('pending.index', ['order' => $order->reference]) }}" data-create-pending="{{ $order->reference }}">Crea sospeso</a>
+            @endunless
             <x-ui.icon-button :action="$order->receipt_voided_at ? 'restore' : 'delete'" :label="$order->receipt_voided_at ? 'Ripristina incasso' : 'Storna incasso'" :data-dialog-open="'receipt-state-'.$order->slug" :aria-controls="'receipt-state-'.$order->slug" aria-haspopup="dialog" text />
             <a class="btn btn-outline-secondary btn-sm" href="{{ route('audits.index', ['type' => 'orders', 'slug' => $order->slug]) }}">Storico dell’incasso</a>
         </div></details>

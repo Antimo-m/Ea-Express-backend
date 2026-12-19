@@ -6,7 +6,7 @@
 export const glowCards = [
     '.metric-card', '.operational-order', '.history-order', '.pickup-order-card', '.dashboard-order-preview', '.rider-stop-card',
     '.rider-now-card', '.rider-kpis > div', '.operations-kpis > div', '.balance-key', '.money-row', '.cash-movement', '.control-panel',
-    '.day-progress-facts > div', '.rider-receipt', '.rider-wallet-line', '.directory-profile', '.profile-section', '.surface.section-panel',
+    '.day-progress-facts > div', '.rider-wallet-line', '.directory-profile', '.profile-section', '.surface.section-panel',
 ].join(',');
 
 const fine = window.matchMedia('(hover: hover) and (pointer: fine)');

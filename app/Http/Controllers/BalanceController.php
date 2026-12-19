@@ -31,7 +31,7 @@ class BalanceController extends Controller
     public function index(Request $request): View
     {
         $customerReference = Rule::exists('users', 'slug')->where('role', UserRole::Customer->value);
-        $data = $request->validate(['year' => ['nullable', 'integer', 'between:2000,2100'], 'month' => ['nullable', 'date_format:Y-m'], 'customer_id' => ['nullable', 'uuid', $customerReference], 'customer_ids' => ['sometimes', 'array', 'list', 'max:200'], 'customer_ids.*' => ['required', 'uuid', $customerReference], 'from' => ['required_if:period,custom', 'nullable', 'date_format:Y-m-d'], 'to' => ['required_if:period,custom', 'nullable', 'date_format:Y-m-d'], 'ledger' => ['nullable', 'in:payments,expenses,cash,recorded,reversed,pending,refunds,history'], 'receipt_sort' => ['nullable', 'in:recent,oldest,amount_high,amount_low'], 'period' => ['nullable', 'in:today,week,month,year,custom'], 'pending_state' => ['nullable', 'in:outstanding,open,partially_paid,paid,cancelled,all'], 'pending_origin' => ['nullable', 'in:all,prior,period'], 'pending_direction' => ['nullable', 'in:incoming,outgoing'], 'q' => ['nullable', 'string', 'max:150']]);
+        $data = $request->validate(['year' => ['nullable', 'integer', 'between:2000,2100'], 'month' => ['nullable', 'date_format:Y-m'], 'customer_id' => ['nullable', 'uuid', $customerReference], 'customer_ids' => ['sometimes', 'array', 'list', 'max:200'], 'customer_ids.*' => ['required', 'uuid', $customerReference], 'from' => ['required_if:period,custom', 'nullable', 'date_format:Y-m-d'], 'to' => ['required_if:period,custom', 'nullable', 'date_format:Y-m-d'], 'ledger' => ['nullable', 'in:payments,expenses,cash,recorded,reversed,pending,refunds,history'], 'receipt_sort' => ['nullable', 'in:recent,oldest,amount_high,amount_low'], 'receipts_scope' => ['nullable', 'in:period,all'], 'period' => ['nullable', 'in:today,week,month,year,custom'], 'pending_state' => ['nullable', 'in:outstanding,open,partially_paid,paid,cancelled,all'], 'pending_origin' => ['nullable', 'in:all,prior,period'], 'pending_direction' => ['nullable', 'in:incoming,outgoing'], 'q' => ['nullable', 'string', 'max:150']]);
         $ledger = $data['ledger'] ?? collect(['recorded_page' => 'recorded', 'reversed_page' => 'reversed', 'reversals_page' => 'reversed', 'legacy_reversals_page' => 'reversed', 'expenses_page' => 'expenses', 'cash_page' => 'cash', 'pending_page' => 'pending'])->first(fn (string $view, string $page): bool => $request->has($page)) ?? 'payments';
         $ledger = $ledger === 'recorded' ? 'payments' : $ledger;
         $receiptSort = $data['receipt_sort'] ?? 'recent';
@@ -92,6 +92,16 @@ class BalanceController extends Controller
             )->first();
         $receivableIds = (clone $completed)->whereNull('paid_at')->whereNull('receipt_voided_at')->select('id');
         $outstanding = (int) $delivered->unpaid - app(ReceiptLedger::class)->shareCash(PaymentEntry::whereIn('order_id', $receivableIds));
+        // Arretrati: consegne dei periodi precedenti ancora senza incasso registrato, calcolate con le stesse regole del residuo del periodo.
+        $arrears = (clone $orders)->where('status', OrderStatus::Delivered)->whereNull('receipt_voided_at')->whereNull('paid_at')->where('delivered_at', '<', $period->utcRange()[0]);
+        $arrearsSummary = (clone $arrears)->toBase()->selectRaw('COUNT(*) AS receivable_count, COALESCE(SUM('.ShippingEconomics::PriceShareExpression.'), 0) AS receivable_due')->first();
+        $arrearsOutstanding = (int) $arrearsSummary->receivable_due - app(ReceiptLedger::class)->shareCash(PaymentEntry::whereIn('order_id', (clone $arrears)->select('id')));
+        $periodReceivableCount = (clone $completed)->whereNull('paid_at')->count();
+        // Vista predefinita: tutte le consegne da registrare fino alla fine del periodo, arretrati compresi.
+        $receiptScope = $data['receipts_scope'] ?? 'all';
+        $receivables = $receiptScope === 'all'
+            ? (clone $orders)->where('status', OrderStatus::Delivered)->whereNull('receipt_voided_at')->where('delivered_at', '<=', $period->utcRange()[1])
+            : $completed;
         $spent = (int) (clone $expenses)->whereNull('voided_at')->sum('amount_cents');
         $manual = $this->manualQuery($request->user(), $customerIds, $search, $term)->whereDate('occurred_on', '>=', $start->toDateString())->whereDate('occurred_on', '<=', $end->toDateString());
         $manualTotals = (clone $manual)->whereNull('voided_at')->selectRaw('kind, SUM(amount_cents) AS cents')->groupBy('kind')->pluck('cents', 'kind');
@@ -185,9 +195,15 @@ class BalanceController extends Controller
             'receiptEconomics' => $receiptEconomics, 'shippingEconomics' => app(ShippingEconomics::class)->fromSums($delivered), 'period' => $period, 'customers' => $customers, 'extraIncome' => $extraIncome, 'extraExpenses' => $extraExpenses, 'adjustments' => $adjustments, 'operatingNet' => $operatingNet, 'pendingIncoming' => $pendingIncoming, 'pendingOutgoing' => $pendingOutgoing, 'pendingImpact' => $pendingImpact,
             'pendingCount' => count($openIds),
             'earned' => (int) $delivered->earned, 'completedCount' => (int) $delivered->completed_count,
-            'cancelledCount' => (clone $orders)->where('status', OrderStatus::Cancelled)->whereBetween('updated_at', $period->utcRange())->count(),
+            // Data effettiva dell'annullamento (evento registrato); senza evento resta la data dell'ultima modifica.
+            'cancelledCount' => (clone $orders)->where('status', OrderStatus::Cancelled)->where(fn (Builder $cancelled) => $cancelled
+                ->whereHas('events', fn (Builder $events) => $events->where('status', OrderStatus::Cancelled)->whereNull('delay_action')->whereBetween('created_at', $period->utcRange()))
+                ->orWhere(fn (Builder $legacy) => $legacy->whereDoesntHave('events', fn (Builder $events) => $events->where('status', OrderStatus::Cancelled))->whereBetween('updated_at', $period->utcRange())))->count(),
             'outstanding' => $outstanding, 'generalReceipts' => (int) $generalReceipts, 'cash' => $cash, 'spent' => $spent, 'net' => $cash - $spent,
-            'orders' => (clone $completed)->whereNull('paid_at')->whereNull('receipt_voided_at')->withDisplayIdentity()->withReceiptLedger()->with(['rider:id,slug,name', 'pickupRider:id,slug,name', 'deliveryEvent.rider:id,slug,name'])->orderBy($receiptColumn, $receiptDirection)->orderByDesc('id')->paginate(10, ['*'], 'orders_page')->withQueryString(),
+            'receiptScope' => $receiptScope, 'periodReceivableCount' => $periodReceivableCount,
+            'arrearsOutstanding' => $arrearsOutstanding, 'arrearsCount' => (int) $arrearsSummary->receivable_count,
+            'receivableTotal' => $outstanding + $arrearsOutstanding, 'receivableCount' => $periodReceivableCount + (int) $arrearsSummary->receivable_count,
+            'orders' => (clone $receivables)->whereNull('paid_at')->whereNull('receipt_voided_at')->withDisplayIdentity()->withReceiptLedger()->with(['rider:id,slug,name', 'pickupRider:id,slug,name', 'deliveryEvent.rider:id,slug,name'])->orderBy($receiptColumn, $receiptDirection)->orderByDesc('id')->paginate(10, ['*'], 'orders_page')->withQueryString(),
             'reversedOrders' => (clone $orders)->where('status', OrderStatus::Delivered)->where('receipt_voided_at', '<=', $cutoff)->whereDoesntHave('receiptReversals')->withDisplayIdentity()->withReceiptLedger()->latest('receipt_voided_at')->orderByDesc('id')->paginate(10, ['*'], 'reversed_page')->withQueryString(),
         ]);
     }

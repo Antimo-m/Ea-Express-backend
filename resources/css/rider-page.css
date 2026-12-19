@@ -201,18 +201,8 @@
 .rider-wallet-total strong { font-size: 2rem; line-height: 1.15; font-variant-numeric: tabular-nums; color: #9be3c4; }
 .rider-wallet-total.is-negative strong { color: #ff958e; }
 .rider-wallet-total small { font-size: .72rem; color: var(--ea-shell-muted); }
-.rider-wallet-pending { display: flex; gap: 8px; margin: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ea-signal) 14%, var(--ea-surface)); font-size: .78rem; }
 .rider-wallet-actions { display: flex; }
 .rider-wallet-actions .icon-button.action-with-text { inline-size: 100%; justify-content: center; }
-.rider-receipts { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--ea-line); }
-.rider-receipts h3 { margin: 0; font-size: .95rem; }
-.rider-receipts > p { margin: 0; font-size: .75rem; color: var(--ea-muted); }
-.rider-receipt { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--ea-line); border-radius: 14px; }
-.rider-receipt > div { display: grid; gap: 1px; min-width: 0; }
-.rider-receipt strong { font: 600 .76rem/1.35 var(--ea-font-mono, monospace); overflow-wrap: anywhere; }
-.rider-receipt span, .rider-receipt small { font-size: .74rem; color: var(--ea-muted); overflow-wrap: anywhere; }
-.rider-receipt-sent { display: inline-flex; align-items: center; gap: 5px; flex: none; padding: 4px 9px; border-radius: 999px; background: color-mix(in srgb, var(--ea-signal) 18%, var(--ea-surface)); color: var(--ea-warning) !important; font-weight: 600; }
-.rider-receipts-empty { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .8rem; color: var(--ea-muted); }
 
 /* Stato vuoto centrato nell'intero elenco. */
 .rider-delivery-list > .rider-day-empty { grid-column: 1 / -1; display: grid; justify-items: center; align-content: center; gap: 6px; min-block-size: 200px; padding: 32px 20px; text-align: center; }
@@ -229,7 +219,3 @@
   .rider-wallet-total strong { font-size: 1.7rem; }
 }
 @media (prefers-reduced-motion: reduce) { .rider-track-fill, .rider-track-parcel { animation: none; } .rider-station { transition: none; } }
-.rider-receipt { flex-direction: column; align-items: stretch; }
-.rider-receipt .rider-receipt-confirm { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; border: 1px solid var(--ea-money-in, var(--ea-success)); background: color-mix(in srgb, var(--ea-success) 8%, var(--ea-surface)); color: var(--ea-money-in, var(--ea-success)); font-weight: 650; }
-.rider-receipt .rider-receipt-confirm:hover { background: var(--ea-success); color: var(--ea-on-color); }
-.rider-receipt .rider-receipt-sent { align-self: flex-start; }

@@ -214,8 +214,6 @@ class LogisticsFlowTest extends TestCase
         $angelo = $activity->period($this->angelo->id, $period, $operations);
         $this->assertSame([1, 0, 0], [$andrea['picked_up'], $andrea['delivered'], $andrea['delivered_tariff_cents']]);
         $this->assertSame([0, 1, 500], [$angelo['picked_up'], $angelo['delivered'], $angelo['delivered_tariff_cents']]);
-        $this->assertSame(1, $operations->receiptsToConfirm($this->angelo->id)->count());
-        $this->assertSame(0, $operations->receiptsToConfirm($this->andrea->id)->count());
         $this->assertSame(['deposited' => 1, 'collected' => 0], app(RiderTasks::class)->movements($this->andrea->id, $period->utcRange()));
         $this->assertSame(['deposited' => 0, 'collected' => 1], app(RiderTasks::class)->movements($this->angelo->id, $period->utcRange()));
         $this->assertDatabaseCount('payment_entries', 0);

@@ -68,7 +68,6 @@ Route::middleware(['auth', 'auth.session', EnsureStaff::class, EnsureEmailVerifi
     Route::get('/my-operations', [RiderOperationsController::class, 'mine'])->name('rider-operations.mine');
     Route::post('/my-operations/collect', [CustodyController::class, 'collectMany'])->middleware('throttle:writes')->name('rider-operations.collect');
     Route::post('/my-operations/expenses', [RiderEconomicsController::class, 'storeExpense'])->middleware('throttle:writes')->name('rider-operations.expenses.store');
-    Route::post('/my-operations/receipts/{order}', [RiderEconomicsController::class, 'declareReceipt'])->middleware('throttle:writes')->name('rider-operations.receipts.declare');
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/orders', fn () => redirect()->route(auth()->user()->role === UserRole::Rider ? 'orders.in-progress' : 'orders.incoming'))->name('orders.index');

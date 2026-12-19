@@ -238,7 +238,7 @@ class FinancialIntegrityTest extends TestCase
         $this->assertSame(16400, $balance->viewData('pendingIncoming'));
         $this->assertSame(2000, $balance->viewData('pendingOutgoing'));
         $this->assertSame(14400, $statement['pending']);
-        $this->assertSame($statement['available'] + 14400, $statement['accounting']);
+        $this->assertSame($statement['closing'] + 14400, $statement['accounting']);
     }
 
     public function test_customer_sorting_is_applied_before_pagination_and_uses_account_names(): void

@@ -148,7 +148,6 @@
                         <div class="rider-wallet-line is-expense"><dt><span class="money-arrow" aria-hidden="true"><x-ui.icon name="arrow-up-right" /></span>Spese<small>Spese registrate {{ $admin ? 'dal Rider' : 'da te' }} nel periodo</small></dt><dd @class(['money', 'money-out', 'is-zero' => ! $balance['expenses']])>@if($balance['expenses'])− @endif{{ $money($balance['expenses']) }}</dd></div>
                     </dl>
                     <div @class(['rider-wallet-total', 'is-negative' => $balance['available'] < 0])><span>Saldo disponibile</span><strong data-money-value="{{ $balance['available'] }}">{{ $money($balance['available']) }}</strong><small>Entrate finali − Spese</small></div>
-                    @if($balance['declared_count'])<p class="rider-wallet-pending"><x-ui.icon name="hourglass-split" /> {{ $balance['declared_count'] }} {{ $plural($balance['declared_count'], 'conferma d’incasso', 'conferme d’incasso') }} in attesa dell’Admin · {{ $money($balance['declared_cents']) }}. Entreranno nelle entrate finali quando l’Admin registrerà l’incasso.</p>@endif
                     @if($admin)
                         <a class="rider-day-balance-link" href="{{ route('balance.index', ['from' => $period->start->toDateString(), 'to' => $period->end->toDateString()]) }}">Apri il bilancio generale <x-ui.icon name="arrow-up-right" /></a>
                     @else
@@ -162,31 +161,6 @@
                                 </form>
                             </x-ui.action-dialog>
                         </div>
-                        <section class="rider-receipts" aria-labelledby="rider-receipts-heading">
-                            <h3 id="rider-receipts-heading">Incassi da confermare</h3>
-                            <p>Segnala all’Admin i pagamenti che hai ricevuto: la registrazione nel Bilancio resta all’Admin.</p>
-                            @forelse($toConfirm as $order)
-                                @php($pendingDeclaration = $order->receiptDeclarations->first())
-                                <article class="rider-receipt">
-                                    <div><strong>{{ $order->reference }}</strong><span>{{ $order->displayName() }} · {{ $order->recipient_name }}</span><small>Tariffa {{ $money($order->price_cents) }}</small></div>
-                                    @if($pendingDeclaration)
-                                        <span class="rider-receipt-sent"><x-ui.icon name="hourglass-split" /> Inviata · {{ $money($pendingDeclaration->amount_cents) }}</span>
-                                    @else
-                                        <button type="button" class="btn rider-receipt-confirm" data-dialog-open="declare-{{ $order->slug }}" aria-controls="declare-{{ $order->slug }}" aria-haspopup="dialog"><x-ui.icon name="check2-circle" /> Conferma incasso</button>
-                                        <x-ui.modal :id="'declare-'.$order->slug" title="Conferma incasso ricevuto" :description="$order->reference.' · '.$order->recipient_name">
-                                            <form method="post" action="{{ route('rider-operations.receipts.declare', $order) }}" class="form-stack mt-3">@csrf
-                                                <p>L’Admin riceverà la tua conferma e registrerà l’incasso effettivo.</p>
-                                                <x-ui.field name="amount" :id="'declare-amount-'.$order->slug" label="Importo ricevuto (€)" inputmode="decimal" :value="number_format($order->price_cents / 100, 2, ',', '')" required />
-                                                <x-ui.field name="note" :id="'declare-note-'.$order->slug" label="Nota (facoltativa)" maxlength="300" />
-                                                <x-ui.icon-button action="confirm" type="submit" label="Invia conferma" />
-                                            </form>
-                                        </x-ui.modal>
-                                    @endif
-                                </article>
-                            @empty
-                                <p class="rider-receipts-empty"><x-ui.icon name="check2-circle" /> Nessun incasso da confermare.</p>
-                            @endforelse
-                        </section>
                     @endif
                 </aside>
             </div>

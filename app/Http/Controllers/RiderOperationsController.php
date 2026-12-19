@@ -115,9 +115,6 @@ class RiderOperationsController extends Controller
         RecipientPrivacy::applyAll($orders->getCollection(), $request->user());
         $current = $activity->current($rider->id);
         $balance = $operations->riderBalance($period, $rider->id);
-        $toConfirm = $admin ? collect() : $operations->receiptsToConfirm($rider->id)->withDisplayIdentity()
-            ->with(['receiptDeclarations' => fn ($declarations) => $declarations->where('state', 'pending')])
-            ->latest('delivered_at')->orderByDesc('id')->limit(10)->get();
         $summary = [...$activity->period($rider->id, $period, $operations), ...$tasks->movements($rider->id, $period->utcRange())];
         ['sections' => $open, 'pager' => $taskPager] = $tasks->open($rider);
         $historyKind = $request->validate(['history' => ['nullable', 'in:all,pickups,deposits,collections,deliveries,returns']])['history'] ?? 'all';
@@ -125,7 +122,7 @@ class RiderOperationsController extends Controller
         $base = array_filter(['period' => $selection['mode'], 'from' => $selection['mode'] === 'custom' ? $period->start->toDateString() : null, 'to' => $selection['mode'] === 'custom' ? $period->end->toDateString() : null, 'month' => $selection['mode'] === 'month_of' ? $selection['month'] : null, 'year' => $selection['mode'] === 'year_of' ? $selection['year'] : null, 'zone' => $zone]);
         $pageUrl = fn (array $parameters = []): string => $admin ? route('rider-operations.show', ['rider' => $rider->slug, ...$parameters]) : route('rider-operations.mine', $parameters);
 
-        return view('rider-operations.show', compact('rider', 'admin', 'period', 'selection', 'zone', 'state', 'counts', 'activityProgress', 'accounting', 'orders', 'current', 'summary', 'base', 'pageUrl', 'balance', 'toConfirm', 'open', 'taskPager', 'history', 'historyKind'));
+        return view('rider-operations.show', compact('rider', 'admin', 'period', 'selection', 'zone', 'state', 'counts', 'activityProgress', 'accounting', 'orders', 'current', 'summary', 'base', 'pageUrl', 'balance', 'open', 'taskPager', 'history', 'historyKind'));
     }
 
     /**
