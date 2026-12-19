@@ -27,6 +27,8 @@
                 </dl>
             </section>
 
+        @include('rider-operations.goods')
+
         @include('rider-operations.forecast')
 
         <section class="rider-period" aria-label="Periodo da consultare" data-rider-day-filters>

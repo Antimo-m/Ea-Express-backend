@@ -174,6 +174,20 @@ if (quoteBox) {
         const group = form.querySelector('[data-package-description]');
         if (group) { group.hidden = !custom; description.disabled = !custom; }
     }; type.addEventListener('change', updatePackage); updatePackage();
+    // «La merce è già stata pagata?»: una spiegazione per ogni risposta; il pagamento alla consegna non vale fuori regione.
+    const goods = form.querySelector('[data-goods-payment]');
+    if (goods) {
+        const cod = goods.querySelector('input[name="goods_payment"][value="cod"]'); const externalNote = goods.querySelector('[data-goods-cod-external]');
+        const updateGoods = () => {
+            const external = form.elements.shipping_type?.value === 'external';
+            cod.disabled = external; externalNote.hidden = !external;
+            if (external && cod.checked) { cod.checked = false; }
+            const selected = goods.querySelector('input[name="goods_payment"]:checked')?.value;
+            goods.querySelectorAll('[data-goods-hint]').forEach(hint => { hint.hidden = hint.dataset.goodsHint !== selected; });
+        };
+        form.addEventListener('change', event => { if (['goods_payment', 'shipping_type'].includes(event.target.name)) { updateGoods(); } });
+        updateGoods();
+    }
 }
 
 document.addEventListener('click', event => {

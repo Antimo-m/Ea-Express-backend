@@ -19,7 +19,7 @@ class ResetForLaunch extends Command
 
     /** Ordine di cancellazione compatibile con le chiavi esterne (prima i figli, poi i genitori). */
     public const array Cleared = [
-        'payment_entries', 'receipt_reversals', 'receipt_declarations', 'expenses', 'pending_settlements', 'pending_accounts',
+        'finance_entries', 'finance_operations', 'payment_entries', 'receipt_reversals', 'receipt_declarations', 'expenses', 'pending_settlements', 'pending_accounts',
         'financial_movements', 'shipping_price_proposals', 'recipient_incidents', 'recipient_risk_profiles',
         'logistics_events', 'order_returns', 'order_events', 'order_messages', 'order_mail_deliveries', 'pickup_reminder_orders', 'pickup_reminder_deliveries', 'rider_gps_samples',
         'orders', 'economic_audits', 'notifications', 'sender_addresses', 'trusted_rider_devices', 'rider_activation_tokens',
@@ -37,6 +37,12 @@ class ResetForLaunch extends Command
         $unknown = array_diff($tables, self::Kept, self::Cleared);
         if ($unknown !== []) {
             $this->error('Tabelle non previste, nessun dato modificato: '.implode(', ', $unknown));
+
+            return self::FAILURE;
+        }
+        // Il registro della merce traccia denaro di negozi e rider: con movimenti registrati non si azzera mai.
+        if (in_array('finance_operations', $tables, true) && DB::table('finance_operations')->exists()) {
+            $this->error('Il registro della merce contiene movimenti: azzeramento rifiutato, nessun dato modificato.');
 
             return self::FAILURE;
         }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Actions\CreateOrder;
 use App\Actions\NotifyOrderParticipants;
 use App\Actions\RecordEconomicAudit;
+use App\GoodsPayment;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\CustomerOrderRequest;
 use App\Http\Resources\CustomerOrderResource;
@@ -16,6 +17,7 @@ use App\Support\CheckoutReview;
 use App\Support\CustomerIdentity;
 use App\Support\CustomerOrderSelection;
 use App\Support\Money;
+use App\Support\RecipientCharge;
 use App\Support\RiderOperations;
 use App\Support\ShippingQuote;
 use App\Support\TextFields;
@@ -69,7 +71,8 @@ class CustomerOrderController extends Controller
             abort_unless($locked->customerEditable() && $locked->version === $request->integer('version'), 409, 'La richiesta è stata aggiornata o già accettata. Ricarica i dettagli.');
             $review = app(CheckoutReview::class)->confirm($customer, $validated, $locked);
             $economicBefore = $locked->only(['price_cents', 'parcel_value_cents', 'shipping_rate_id', 'rate_snapshot']);
-            $data = CustomerIdentity::normalize(Arr::except($validated, ['version', 'parcel_value', 'checkout_token', 'payment_method']), $locked->sender_type);
+            $goodsBefore = CreateOrder::goodsTerms($locked);
+            $data = CustomerIdentity::normalize(Arr::except($validated, ['version', 'parcel_value', 'checkout_token', 'payment_method', 'goods_payment', 'cod_amount', 'shipping_payer']), $locked->sender_type);
             $scheduleBefore = $locked->pickupSchedule();
             $locked->fill($data);
             foreach (['pickup', 'delivery'] as $kind) {
@@ -93,12 +96,27 @@ class CustomerOrderController extends Controller
             if ($request->exists('parcel_value')) {
                 $locked->parcel_value_cents = $request->input('parcel_value') !== null ? Money::cents((string) $request->input('parcel_value')) : null;
             }
+            // Solo gli ordini nati con il pagamento della merce. Pagatore e importo li ricava il server dal valore della merce.
+            if ($locked->goods_payment !== null && isset($validated['goods_payment'])) {
+                $locked->goods_payment = GoodsPayment::from($validated['goods_payment']);
+                $locked->shipping_payer = $locked->goods_payment->shippingPayer();
+                $locked->cod_amount_cents = RecipientCharge::codCents($locked->goods_payment, $locked->parcel_value_cents);
+                // Un contrassegno modificato dal negozio torna da confermare, anche se l'admin lo aveva già confermato.
+                if ($locked->isDirty(['goods_payment', 'cod_amount_cents'])) {
+                    $locked->cod_confirmed_at = null;
+                    $locked->cod_confirmed_by = null;
+                }
+            }
             app(ShippingQuote::class)->estimate($locked);
             $locked->version++;
             $locked->save();
             $economicAfter = $locked->only(['price_cents', 'parcel_value_cents', 'shipping_rate_id', 'rate_snapshot']);
             if ($economicBefore !== $economicAfter) {
                 app(RecordEconomicAudit::class)->handle($request->user(), $locked, 'order.economics_updated', $economicBefore, $economicAfter);
+            }
+            $goodsAfter = CreateOrder::goodsTerms($locked);
+            if ($goodsBefore !== $goodsAfter) {
+                app(RecordEconomicAudit::class)->handle($request->user(), $locked, 'goods.terms_set', $goodsBefore, $goodsAfter);
             }
             $locked->events()->create(['rider_id' => $locked->rider_id, 'operational_zone' => app(RiderOperations::class)->zone($locked), 'user_id' => $request->user()->id, 'status' => $locked->status, 'public_note' => $scheduleChange ? 'Data o fascia del ritiro aggiornata dal cliente.' : 'Richiesta aggiornata dal cliente.', 'schedule_change' => $scheduleChange]);
             $notify->handle($locked, 'Richiesta modificata dal cliente', $request->user()->id);

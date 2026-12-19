@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\GoodsPayment;
 use App\Models\Order;
 use App\Models\User;
 use App\Rules\ValidPhoneNumber;
@@ -114,6 +115,15 @@ class StoreOrderRequest extends FormRequest
                     $validator->errors()->add($field, $message);
                 }
             }
+            if ($this->collectsGoodsPayment() && $this->input('goods_payment') === GoodsPayment::CashOnDelivery->value) {
+                if (($this->input('shipping_type') ?? 'regional') === 'external') {
+                    $validator->errors()->add('goods_payment', 'Il pagamento alla consegna non è disponibile per le spedizioni fuori regione.');
+                }
+                // Il destinatario paga il valore della merce: con valore zero il pagamento alla consegna non ha senso.
+                if (is_string($this->input('parcel_value')) && preg_match('/^0+(?:[.,]0{1,2})?$/D', $this->input('parcel_value'))) {
+                    $validator->errors()->add('parcel_value', 'Con il pagamento alla consegna indica il valore della merce che il destinatario deve pagare.');
+                }
+            }
             if ($validator->errors()->hasAny(['pickup_date', 'pickup_from', 'pickup_to'])) {
                 return;
             }
@@ -136,12 +146,35 @@ class StoreOrderRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['parcel_value.required' => 'Inserisci il valore del pacco, anche se è zero.', 'parcel_value.regex' => 'Inserisci un importo non negativo con al massimo due decimali.'];
+        return ['parcel_value.required' => 'Inserisci il valore del pacco, anche se è zero.', 'parcel_value.regex' => 'Inserisci un importo non negativo con al massimo due decimali.',
+            'goods_payment.required' => 'Indica se la merce è già stata pagata.', 'goods_payment.enum' => 'Scegli una delle due risposte: merce già pagata oppure pagamento alla consegna.'];
+    }
+
+    /**
+     * «La merce è già stata pagata?»: solo con la funzione attiva e, in modifica, sugli ordini creati con questa funzione.
+     * Negli altri casi il campo è ignorato e l'ordine resta com'è.
+     */
+    protected function collectsGoodsPayment(): bool
+    {
+        $order = $this->route('order');
+
+        return GoodsPayment::enabled() && ! ($order instanceof Order && $order->goods_payment === null);
+    }
+
+    /** @return array<string, mixed> */
+    private function goodsPaymentRules(): array
+    {
+        if (! $this->collectsGoodsPayment()) {
+            return ['goods_payment' => ['exclude'], 'cod_amount' => ['exclude'], 'shipping_payer' => ['exclude']];
+        }
+
+        // Una sola scelta del mittente: chi paga la spedizione e l'importo della merce li ricava il server, mai il browser.
+        return ['goods_payment' => ['required', Rule::enum(GoodsPayment::class)], 'cod_amount' => ['exclude'], 'shipping_payer' => ['exclude']];
     }
 
     public function rules(): array
     {
-        return [...CustomerIdentity::rules(),
+        return [...CustomerIdentity::rules(), ...$this->goodsPaymentRules(),
             'checkout_token' => ['nullable', 'string', 'max:30000'],
             'shipping_type' => ['sometimes', 'required', 'in:regional,external'],
             'delivery_region' => ['required', 'string', 'max:100', ...TextFields::address()],

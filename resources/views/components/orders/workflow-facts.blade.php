@@ -17,4 +17,7 @@
     @else
         <div class="is-destination"><dt><span class="workflow-fact-icon is-delivery" aria-hidden="true"><x-ui.icon name="geo-alt-fill" /></span>Consegna a</dt><dd><strong>{{ $order->recipient_name }}</strong><small>{{ trim($order->delivery_address.' '.$order->delivery_street_number) }}, {{ trim($order->delivery_postal_code.' '.$order->delivery_city) }}</small></dd></div>
     @endif
+    @if(($charge = $order->recipientCharge()) && ! in_array($order->status->value, \App\OrderStatus::closed(), true))
+        <div class="is-money"><dt><span class="workflow-fact-icon" aria-hidden="true"><x-ui.icon name="cash-stack" /></span>Alla consegna</dt><dd>@if($charge['goods_payment'] === 'prepaid')<strong>Già pagato</strong><small>Non riscuotere denaro dal destinatario</small>@else<strong>Riscuoti {{ $charge['total_cents'] === null ? 'importo da confermare' : \App\Support\Money::format($charge['total_cents']) }}</strong><small>Merce {{ \App\Support\Money::format($charge['goods_cents']) }}{{ $charge['cod_confirmed'] ? '' : ' (da confermare)' }} + spedizione {{ $charge['tariff_cents'] === null ? 'da confermare' : \App\Support\Money::format($charge['tariff_cents']) }}</small>@endif</dd></div>
+    @endif
 </dl>

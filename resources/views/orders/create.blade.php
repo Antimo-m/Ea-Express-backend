@@ -80,7 +80,7 @@
                 <h2><span class="booking-step-number">04</span> Pacco e indicazioni</h2>
                 <div class="booking-grid booking-parcel">
                     <x-ui.field name="parcel_count" label="Numero colli" type="number" min="1" max="100" :value="old('parcel_count', 1)" required />
-                    <x-ui.field name="parcel_value" label="Valore del pacco (€)" required pattern="[0-9]{1,6}([.,][0-9]{1,2})?" inputmode="decimal" :value="old('parcel_value')" placeholder="0,00" help="Non è il costo della spedizione." />
+                    <x-ui.field name="parcel_value" label="Valore del pacco (€)" required pattern="[0-9]{1,6}([.,][0-9]{1,2})?" inputmode="decimal" :value="old('parcel_value')" placeholder="0,00" help="{{ \App\GoodsPayment::enabled() ? 'Non è il costo della spedizione. Se paga il destinatario alla consegna, è quanto pagherà per la merce.' : 'Non è il costo della spedizione.' }}" />
                     <div class="field field-package">
                         <label for="package_type" class="form-label">Caratteristiche del pacco</label>
                         <select class="form-select" name="package_type" id="package_type" required>
@@ -117,8 +117,22 @@
                     <textarea class="form-control" name="notes" id="notes" rows="2" maxlength="2000">{{ old('notes') }}</textarea>
                 </div>
             </section>
+            @if(\App\GoodsPayment::enabled())
+            <section class="surface form-section booking-step" data-goods-payment>
+                <h2><span class="booking-step-number">05</span> Pagamento</h2>
+                <fieldset class="sender-choice">
+                    <legend>La merce è già stata pagata? <span class="required-indicator" aria-hidden="true">*</span></legend>
+                    <label><input type="radio" name="goods_payment" value="prepaid" required @checked(old('goods_payment')==='prepaid')> Sì, la merce è già stata pagata</label>
+                    <label><input type="radio" name="goods_payment" value="cod" required @checked(old('goods_payment')==='cod')> No, paga il destinatario alla consegna</label>
+                </fieldset>
+                @error('goods_payment')<p class="text-danger small" role="alert">{{ $message }}</p>@enderror
+                <p class="form-text goods-payment-hint" data-goods-hint="prepaid" hidden>Il destinatario non paga nulla. La spedizione è a carico del mittente.</p>
+                <p class="form-text goods-payment-hint" data-goods-hint="cod" hidden>Il destinatario paga alla consegna il valore del pacco più la spedizione. Il totale compare nel riepilogo.</p>
+                <p class="form-text goods-payment-hint" data-goods-cod-external hidden>Il pagamento alla consegna non è disponibile per le spedizioni fuori regione.</p>
+            </section>
+            @endif
             <section class="surface form-section booking-step">
-                <h2><span class="booking-step-number">05</span> Tariffa</h2>
+                <h2><span class="booking-step-number">{{ \App\GoodsPayment::enabled() ? '06' : '05' }}</span> Tariffa</h2>
                 <div class="shipping-quote-summary" data-shipping-quote role="status" aria-live="polite">Inserisci il comune di consegna. Il CAP viene risolto se univoco.</div>
             </section>
             <div class="order-form-actions">

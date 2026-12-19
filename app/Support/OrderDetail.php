@@ -18,7 +18,7 @@ class OrderDetail
         $readable = $order->recipientVisibleTo($user);
         $order->loadExists('messages');
         $data = [
-            'receipt' => $order->receiptData(), 'progress' => app(LogisticsProgress::class)->forStaff($order, $user),
+            'receipt' => $order->receiptData(), 'goodsPosition' => app(GoodsPositions::class)->forOrder($order), 'progress' => app(LogisticsProgress::class)->forStaff($order, $user),
             'recipientRisk' => $readable ? app(RecipientRisk::class)->forOrders(collect([$order]))[$order->id] ?? ['count' => 0, 'last_at' => null] : null,
             'riders' => $admin ? app(OperationalAssignees::class)->query($user)->orderBy('name')->orderBy('id')->get(['id', 'slug', 'name']) : collect(),
             'transitions' => collect($order->allowedTransitions())->reject(fn (OrderStatus $status): bool => $status === OrderStatus::Cancelled && ! $admin)->values()->all(),

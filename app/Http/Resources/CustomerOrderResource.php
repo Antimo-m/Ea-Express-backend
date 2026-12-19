@@ -35,7 +35,10 @@ class CustomerOrderResource extends JsonResource
             'pricing_version' => $this->pricing_version, 'quoted_price_cents' => $this->quoted_price_cents, 'price_state' => $this->price_state, 'rate_snapshot' => ShippingQuote::customerData($this->rate_snapshot),
             'price_proposals' => $this->whenLoaded('priceProposals', fn () => $this->priceProposals->map(fn ($p) => ['slug' => $p->slug, 'price_cents' => $p->price_cents, 'previous_price_cents' => $p->previous_price_cents, 'reason' => $p->reason, 'state' => $p->state, 'created_at' => $p->created_at->toIso8601String(), 'responded_at' => $p->responded_at?->toIso8601String()])),
             'delivery_window' => $this->delivery_window, 'parcel_count' => $this->parcel_count, 'packages' => $this->packages, 'category' => $this->category, 'content_description' => $this->content_description, 'category_label' => OrderContent::label($this->category, $this->content_description), 'urgency' => $this->urgency, 'customer_notes' => $this->customer_notes,
-            'delivery_zone' => $this->delivery_zone, 'total_cents' => $this->resource->totalCents(),
+            // Per i nuovi ordini il totale è quanto paga il destinatario alla consegna, mai valore dichiarato più tariffa.
+            'delivery_zone' => $this->delivery_zone, 'total_cents' => $this->resource->recipientCharge()['total_cents'] ?? $this->resource->totalCents(),
+            'goods_payment' => $this->goods_payment?->value, 'cod_amount_cents' => $this->cod_amount_cents, 'shipping_payer' => $this->shipping_payer?->value,
+            'recipient_charge' => $this->resource->recipientCharge(),
             'can_print' => $this->resource->customerCanPrintLabel(),
             'receipt' => $this->resource->receiptData(),
             'price_cents' => $this->price_cents, 'tracking_active' => $this->tracking_started_at !== null, 'estimated_at' => in_array($this->status->value, OrderStatus::closed(), true) ? null : $this->estimated_at?->toIso8601String(),

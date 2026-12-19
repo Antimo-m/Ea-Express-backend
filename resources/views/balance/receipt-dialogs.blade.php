@@ -38,8 +38,20 @@
                 @else
                     <div class="receipt-confirmation"><span>Residuo da registrare</span><strong>{{ \App\Support\Money::format($customerResidual) }}</strong></div>
                 @endif
+                @php($goods = $order->goods_payment === \App\GoodsPayment::CashOnDelivery ? app(\App\Support\GoodsPositions::class)->forOrder($order) : null)
+                @if($goods && $goods['collected_cents'] === 0)
+                    <div class="receipt-goods">
+                        <p><strong>Il rider riscuote {{ \App\Support\Money::format($goods['to_collect_cents']) }} dal destinatario.</strong> Nel bilancio entra solo la spedizione ({{ \App\Support\Money::format($customerResidual) }}); la merce ({{ \App\Support\Money::format($goods['goods_cents']) }}) {{ $goods['mode']?->isAdvance() ? 'rientra come capitale anticipato' : 'va restituita al negozio' }} e non è un ricavo.</p>
+                        @if($goods['mode'] === null)<p class="text-danger">Manca la modalità di ritiro: registrala dal <a href="{{ route('orders.show', $order) }}#goods-position">dettaglio dell’ordine</a> prima dell’incasso.</p>@endif
+                    </div>
+                @endif
                 <form method="post" action="{{ route('payments.store', $order) }}" data-financial-form class="form-stack">
                     @csrf<input type="hidden" name="version" value="{{ $order->version }}"><input type="hidden" name="action" value="receive">
+                    @if($goods && $goods['collected_cents'] === 0 && $goods['mode'])
+                        @php($deliverer = $order->relationLoaded('deliveryEvent') ? $order->deliveryEvent?->rider : null)
+                        @php($deliverer ??= $order->deliveryRider ?? $order->rider)
+                        <div class="field"><label class="form-label" for="goods-holder-{{ $order->slug }}">Il denaro della merce è</label><select class="form-select" name="goods_holder" id="goods-holder-{{ $order->slug }}" required>@if($deliverer)<option value="{{ $deliverer->slug }}">Presso {{ $deliverer->name }}</option>@endif<option value="office">In sede</option></select></div>
+                    @endif
                     {{-- Fuori regione l'incasso diretto salda sempre il residuo pagato dal cliente (i parziali passano dai Sospesi): il margine è calcolato dal server. --}}
                     @if($order->shipping_type === 'external')<input type="hidden" name="received_amount" value="{{ number_format($customerResidual / 100, 2, '.', '') }}">@endif
                     @if($order->shipping_type === 'external' && $order->carrier_cost_cents > 0)

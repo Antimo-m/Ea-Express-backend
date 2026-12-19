@@ -26,7 +26,10 @@ class CheckoutReview
         $value = Money::cents((string) ($data['parcel_value'] ?? '0'));
         $payload = ['user_id' => $user->id, 'order_id' => $order?->id, 'data' => $data, 'quote' => $quote, 'expires' => now()->addMinutes(30)->timestamp, 'key' => (string) Str::uuid()];
 
-        return ['data' => $data, 'quote' => ShippingQuote::customerData($quote), 'parcel_value_cents' => $value, 'shipping_price_cents' => $quote['price_cents'], 'total_cents' => $quote['available'] ? $value + $quote['price_cents'] : null, 'checkout_token' => $quote['available'] ? Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)) : null];
+        // Con il pagamento della merce il riepilogo mostra solo ciò che paga il destinatario, calcolato qui e mai dal browser.
+        $charge = RecipientCharge::forCheckout($data, $quote['available'] ? $quote['price_cents'] : null);
+
+        return ['data' => $data, 'quote' => ShippingQuote::customerData($quote), 'parcel_value_cents' => $value, 'shipping_price_cents' => $quote['price_cents'], 'total_cents' => $quote['available'] ? $value + $quote['price_cents'] : null, 'recipient_charge' => $charge, 'checkout_token' => $quote['available'] ? Crypt::encryptString(json_encode($payload, JSON_THROW_ON_ERROR)) : null];
     }
 
     /** Must run within the order transaction. @param array<string,mixed> $data @return array<string,mixed> */

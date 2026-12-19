@@ -121,3 +121,8 @@
   .pending-form-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
 }
 .delivery-rider { display: flex; align-items: flex-start; gap: 5px; margin-top: 3px; font-size: .74rem; font-weight: 400; line-height: 1.4; color: var(--ea-muted); overflow-wrap: break-word; } .delivery-rider > .bi { flex: none; line-height: inherit; } .delivery-rider-text { min-width: 0; } .delivery-rider b { color: var(--ea-ink); font-weight: 600; } .delivery-rider.is-uncertain { font-style: italic; } dd > .delivery-rider { margin-top: 0; font-size: inherit; }
+
+/* Pagamento alla consegna nel Bilancio: la merce riscossa accanto alla tariffa, ma fuori dal ricavo. */
+.receipt-goods { display: grid; gap: 6px; margin: 8px 0 12px; padding: 12px; border-radius: 14px; background: var(--ea-orange-soft); }
+.receipt-goods p { margin: 0; }
+.receipt-goods-note { display: block; }

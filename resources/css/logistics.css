@@ -256,3 +256,31 @@
 .ea-app .staff-booking-form .territory-feedback { margin: 0 0 8px; }
 .ea-app .staff-booking-form .territory-feedback:empty { margin: 0; }
 .ea-app .staff-booking-form .postal-options[hidden] { display: none; }
+
+/* Conferma del contrassegno proposto dal mittente, dentro il modulo di accettazione. */
+.logistics-cod-confirmation > div { min-width: 0; }
+.logistics-cod-confirmation p { margin: 0 0 8px; }
+.logistics-cod-confirmation .form-check { margin: 0; }
+
+/* Ritiro di una merce da pagare alla consegna: tre scelte, raggruppate per «pagata al negozio» e «contrassegno». */
+.goods-pickup-choice { display: grid; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.goods-pickup-choice legend { float: none; margin: 0 0 4px; padding: 0; font-size: 1rem; font-weight: 600; line-height: 1.4; }
+.goods-pickup-group { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--ea-control-border); border-radius: 16px; background: var(--ea-surface-muted, transparent); }
+.goods-pickup-title { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 700; }
+.goods-pickup-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--ea-control-border); border-radius: 12px; background: var(--ea-surface); cursor: pointer; }
+.goods-pickup-option input { flex: none; margin-top: 4px; }
+.goods-pickup-option > span { display: grid; gap: 2px; min-width: 0; }
+.goods-pickup-option small { color: var(--ea-muted, inherit); font-size: .85rem; }
+.goods-pickup-option:has(:checked) { border-color: var(--ea-info); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ea-info) 25%, transparent); }
+.goods-pickup-option.is-disabled { opacity: .6; cursor: not-allowed; }
+
+/* Situazione della merce nel dettaglio ordine: dati, operazioni dell'admin e storico dei movimenti. */
+.goods-panel .section-heading { align-items: flex-start; }
+.goods-actions { display: grid; gap: 12px; margin-top: 12px; }
+.goods-action-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--ea-control-border); border-radius: 16px; }
+.goods-action-form p, .goods-hint { margin: 0; }
+.goods-hint { display: flex; gap: 8px; align-items: flex-start; }
+.goods-correction summary, .goods-history summary { cursor: pointer; font-weight: 600; }
+.goods-history ol { display: grid; gap: 6px; margin: 10px 0 0; padding-left: 18px; }
+.goods-history li small { display: block; color: var(--ea-muted, inherit); }
+.goods-history li.is-reversed { text-decoration: line-through; opacity: .7; }

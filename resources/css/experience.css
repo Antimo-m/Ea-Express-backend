@@ -1396,3 +1396,6 @@ body:has(.recipient-detail-page) { --ea-font-display: var(--ea-font); }
 .workspace-feedback { position: fixed; right: 24px; bottom: 24px; z-index: var(--ea-layer-tooltip); display: flex; align-items: center; flex-wrap: wrap; gap: 12px; max-width: min(520px, calc(100vw - 32px)); margin: 0; padding: 14px 18px; background: var(--ea-popup); border: 1px solid var(--ea-success); border-radius: var(--ea-radius-control); box-shadow: var(--ea-shadow-dialog); color: var(--ea-ink); }
 .workspace-feedback.alert-warning { border-color: var(--ea-warning); }
 @media (max-width: 767px) { .workspace-feedback { right: 16px; bottom: calc(96px + env(safe-area-inset-bottom)); } }
+
+/* «La merce è già stata pagata?»: spiegazione della risposta scelta, sotto le due opzioni. */
+.booking-form .goods-payment-hint { margin: 0 0 4px; font-size: .9rem; color: var(--ea-ink); }

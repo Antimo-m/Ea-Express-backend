@@ -46,6 +46,13 @@
     $recipient = $order->recipientIsMasked() ? null : 'A '.$order->recipient_name.' · '.$order->delivery_city;
     $details = ['rider_arriving' => $sender, 'picked_up' => $sender, 'in_transit' => $recipient, 'out_for_delivery' => $recipient, 'delivered' => $recipient];
     $canReturn = $returning || ($recover && $order->depositable());
+    // Merce da pagare alla consegna: al ritiro chi ritira dichiara se l'ha pagata al negozio (e con quale denaro) o se è in contrassegno.
+    $goodsChoice = $primary === OrderStatus::PickedUp && $order->needsGoodsPickupMode();
+    $pickupRiderId = $order->pickup_rider_id ?? $order->rider_id;
+    $fund = $goodsChoice && $pickupRiderId ? app(\App\Support\GoodsPositions::class)->rider($pickupRiderId)['company'] : 0;
+    if ($charge = $order->recipientCharge()) {
+        $details['delivered'] = $charge['goods_payment'] === 'prepaid' ? 'Già pagato: non riscuotere denaro' : 'Riscuoti '.($charge['total_cents'] === null ? 'l’importo indicato' : \App\Support\Money::format($charge['total_cents'])).' prima di consegnare';
+    }
 @endphp
 <section class="surface workflow-panel logistics-workflow" id="next-action">
     <header class="logistics-workflow-heading"><span class="logistics-workflow-icon" aria-hidden="true"><x-ui.icon :name="$icon" /></span><div><span class="eyebrow">IL PROSSIMO PASSO</span><h2>{{ $title }}</h2></div></header>
@@ -76,6 +83,13 @@
                 <div data-delivery-rider><label class="form-label" for="accept-delivery-rider">Rider di spedizione <small>facoltativo</small></label><select id="accept-delivery-rider" name="delivery_rider_id" class="form-select"><option value="">Da assegnare</option>@foreach($riders as $rider)<option value="{{ $rider->slug }}" @selected(old('delivery_rider_id') === $rider->slug)>{{ $rider->name }}{{ $rider->slug === $user->slug ? ' · Tu (Admin)' : '' }}</option>@endforeach</select></div>
             </div>
             <label class="form-check logistics-same-rider"><input class="form-check-input" type="checkbox" name="same_rider" value="1" data-same-rider @checked(old('same_rider'))><span class="form-check-label">Utilizza lo stesso rider per ritiro e spedizione</span></label>
+            @if($order->awaitsCodConfirmation())
+            <div class="logistics-notice logistics-cod-confirmation" role="group" aria-label="Contrassegno da confermare">
+                <x-ui.icon name="cash-coin" />
+                <div><p>Il mittente chiede di riscuotere alla consegna <strong>{{ \App\Support\Money::format($order->recipientCharge()['total_cents'] ?? $order->cod_amount_cents) }}</strong>: merce {{ \App\Support\Money::format($order->cod_amount_cents) }} più spedizione.</p>
+                <label class="form-check"><input class="form-check-input" type="checkbox" name="cod_confirmation" value="{{ $order->cod_amount_cents }}" required><span class="form-check-label">Confermo l’importo da riscuotere per la merce</span></label></div>
+            </div>
+            @endif
             @if($riders->isEmpty())<p class="text-danger">Crea o riattiva un Rider prima di accettare l’ordine.</p>@endif
             <div class="logistics-actions"><x-orders.workflow-button icon="check-lg" label="Accetta ordine" /></div>
         </form>
@@ -96,6 +110,19 @@
             <x-ui.field name="estimated_at" label="Nuova previsione" type="datetime-local" :value="old('estimated_at')" required />
             <x-ui.field name="note" label="Motivo della riprogrammazione" :value="old('note')" required maxlength="2000" />
             <div class="logistics-actions"><x-orders.workflow-button icon="calendar2-week" label="Riprogramma" :detail="$recipient" /></div>
+        </form>
+    @elseif($primary && $goodsChoice)
+        <form data-order-action method="post" action="{{ route('orders.update', $order) }}" class="form-stack goods-pickup-form">@csrf @method('patch')<input type="hidden" name="version" value="{{ $order->version }}"><input type="hidden" name="status" value="{{ $primary->value }}">
+            <fieldset class="goods-pickup-choice">
+                <legend>La merce vale <strong>{{ \App\Support\Money::format($order->cod_amount_cents) }}</strong> e non è ancora pagata. Come la prendi?<span class="required-marker" aria-hidden="true"> *</span></legend>
+                <div class="goods-pickup-group">
+                    <p class="goods-pickup-title"><x-ui.icon name="cash-coin" /> Ho pagato la merce al negozio</p>
+                    <label class="goods-pickup-option"><input type="radio" name="goods_pickup" value="advance_personal" required> <span>Con denaro mio<small>EA-Express ti rimborsa l’anticipo</small></span></label>
+                    <label @class(['goods-pickup-option', 'is-disabled' => $fund < $order->cod_amount_cents])><input type="radio" name="goods_pickup" value="advance_company" required @disabled($fund < $order->cod_amount_cents)> <span>Con il fondo aziendale<small>Disponibili {{ \App\Support\Money::format($fund) }}{{ $fund < $order->cod_amount_cents ? ': non bastano' : '' }}</small></span></label>
+                </div>
+                <label class="goods-pickup-option goods-pickup-consignment"><input type="radio" name="goods_pickup" value="consignment" required> <span><strong>Ritiro in contrassegno</strong><small>Non ho pagato: il negozio riceverà il denaro dopo la consegna</small></span></label>
+            </fieldset>
+            <div class="logistics-actions"><x-orders.workflow-button :icon="$icons[$primary->value]" :label="$labels[$primary->value]" :detail="$details[$primary->value] ?? null" /></div>
         </form>
     @elseif($primary)
         <form data-order-action method="post" action="{{ route('orders.update', $order) }}" class="logistics-actions">@csrf @method('patch')<input type="hidden" name="version" value="{{ $order->version }}"><input type="hidden" name="status" value="{{ $primary->value }}"><x-orders.workflow-button :icon="$icons[$primary->value] ?? 'check-lg'" :label="$labels[$primary->value] ?? $primary->actionLabel()" :detail="$details[$primary->value] ?? null" /></form>

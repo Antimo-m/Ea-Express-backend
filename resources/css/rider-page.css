@@ -219,3 +219,10 @@
   .rider-wallet-total strong { font-size: 1.7rem; }
 }
 @media (prefers-reduced-motion: reduce) { .rider-track-fill, .rider-track-parcel { animation: none; } .rider-station { transition: none; } }
+
+/* Merce e anticipi del rider: tre saldi e, per l'admin, le operazioni sul denaro. */
+.rider-goods { display: grid; gap: 12px; }
+.rider-goods-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.rider-goods-actions { display: grid; gap: 10px; }
+.rider-goods-actions summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; }
+.rider-goods-actions .goods-action-form { margin-top: 10px; }

@@ -76,17 +76,38 @@
                     <div @class(['is-alert' => $order->urgency === 'urgent'])><dt><x-ui.icon name="lightning-charge" />Priorità</dt><dd>{{ $order->urgency === 'urgent' ? 'Urgente' : 'Standard' }}</dd></div>
                     <div><dt><x-ui.icon name="tag" />Tariffa prevista</dt><dd>{{ \App\Support\Money::format($order->price_cents) }}</dd></div>
                     <div><dt><x-ui.icon name="shield-check" />Valore merce dichiarato</dt><dd>{{ $order->parcel_value_cents === null ? 'Non dichiarato' : \App\Support\Money::format($order->parcel_value_cents) }}</dd></div>
+                    @if($charge = $order->recipientCharge())
+                    <div @class(['is-alert' => $order->awaitsCodConfirmation()])><dt><x-ui.icon name="bag-check" />Pagamento merce</dt><dd>{{ $order->goods_payment->label() }}@if($charge['goods_payment'] === 'cod')<small>{{ $charge['cod_confirmed'] ? 'Importo confermato' : 'Da confermare all’accettazione' }}</small>@endif</dd></div>
+                    <div><dt><x-ui.icon name="truck" />Spedizione pagata da</dt><dd>{{ $order->shipping_payer->label() }}</dd></div>
+                    <div class="is-money"><dt><x-ui.icon name="cash-stack" />Da riscuotere alla consegna</dt><dd>{{ $charge['goods_payment'] === 'prepaid' ? 'Già pagato' : ($charge['total_cents'] === null ? 'Da confermare' : \App\Support\Money::format($charge['total_cents'])) }}</dd></div>
+                    @endif
                     @if($order->usesLogistics())
                     <div><dt><x-ui.icon name="box-arrow-up" />Rider di ritiro</dt><dd><x-orders.rider-name :rider="$order->pickupRider" /></dd></div>
                     <div><dt><x-ui.icon name="bicycle" />Rider di spedizione</dt><dd><x-orders.rider-name :rider="$order->deliveryRider" /></dd></div>
                     @else
                     <div><dt><x-ui.icon name="bicycle" />Rider</dt><dd>{{ $order->rider?->name ?: 'Da assegnare' }}</dd></div>
                     @endif
-                    @if(auth()->user()->role === \App\UserRole::Admin)<div class="is-money"><dt><x-ui.icon name="cash-coin" />{{ $receipt['label'] }}</dt><dd>{{ \App\Support\Money::format($receipt['amount_cents']) }}@if($receipt['state'] === 'partial')<small>Residuo: {{ \App\Support\Money::format($receipt['remaining_cents']) }}</small>@endif</dd></div>@endif
+                    @if(auth()->user()->role === \App\UserRole::Admin)
+                    @php
+                        // Da registrare: residuo della tariffa ancora da incassare più, per il pagamento alla consegna, la merce non ancora riscossa.
+                        $goodsDue = $goodsPosition && $goodsPosition['collected_cents'] === 0 && in_array($goodsPosition['state'], ['awaiting_pickup', 'awaiting_delivery', 'awaiting_registration', 'advance_open'], true) ? $goodsPosition['goods_cents'] : 0;
+                        $tariffDue = $receipt['state'] === 'unrecorded' ? (int) $receipt['remaining_cents'] : 0;
+                        $format = fn (?int $cents) => \App\Support\Money::format($cents);
+                        $tileNote = match (true) {
+                            $goodsDue > 0 => 'Spedizione '.$format($tariffDue).' + merce '.$format($goodsDue).' dal destinatario',
+                            $tariffDue > 0 => $order->shipping_payer === \App\ShippingPayer::Store ? 'Tariffa dovuta dal mittente' : 'Tariffa di spedizione',
+                            $receipt['state'] === 'partial' => 'Residuo: '.$format($receipt['remaining_cents']),
+                            $goodsPosition && $goodsPosition['collected_cents'] > 0 => 'Tariffa registrata · merce riscossa '.$format($goodsPosition['collected_cents']).', non è un ricavo',
+                            default => null,
+                        };
+                    @endphp
+                    <div class="is-money" data-receipt-tile="{{ $tariffDue + $goodsDue > 0 ? 'due' : $receipt['state'] }}"><dt><x-ui.icon name="cash-coin" />{{ $tariffDue + $goodsDue > 0 ? 'Incasso da registrare' : $receipt['label'] }}</dt><dd>{{ $format($tariffDue + $goodsDue > 0 ? $tariffDue + $goodsDue : $receipt['amount_cents']) }}@if($tileNote)<small>{{ $tileNote }}</small>@endif</dd></div>
+                    @endif
                 </dl>
                 @if($order->packages)<details class="order-package-details"><summary>Peso e dimensioni · {{ count($order->packages) }} {{ count($order->packages) === 1 ? 'pacco' : 'pacchi' }}</summary><div class="package-summary">@foreach($order->packages as $package)<p><strong>Pacco {{ $loop->iteration }}</strong> · {{ $package['weight_kg'] }} kg · {{ $package['length_cm'] }} × {{ $package['width_cm'] }} × {{ $package['height_cm'] }} cm</p>@endforeach</div></details>@endif
                 @if($order->notes)<div class="operational-note internal"><strong>Note interne · solo operatori</strong><p>{{ $order->notes }}</p></div>@endif
             </section>
+            @if($goodsPosition)<x-orders.goods-panel :order="$order" :position="$goodsPosition" />@endif
         </div>
         <aside class="order-support" aria-label="Tariffa e strumenti operativi">
             @if(auth()->user()->role === \App\UserRole::Admin)

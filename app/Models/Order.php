@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use App\Custody;
+use App\GoodsPayment;
+use App\GoodsPickupMode;
 use App\OrderStatus;
+use App\ShippingPayer;
 use App\Support\HasPublicSlug;
 use App\Support\ReceiptLedger;
+use App\Support\RecipientCharge;
 use App\UserRole;
 use Carbon\CarbonInterface;
 use Database\Factories\OrderFactory;
@@ -52,7 +56,7 @@ class Order extends Model
 
     protected function casts(): array
     {
-        return ['logistics_version' => 'integer', 'custody' => Custody::class, 'picked_up_at' => 'datetime', 'warehoused_at' => 'datetime', 'dispatched_at' => 'datetime', 'delay_reported_at' => 'datetime', 'pickup_point' => 'array', 'delivery_point' => 'array', 'assigned_at' => 'datetime', 'carrier_cost_cents' => 'integer', 'carrier_handed_at' => 'datetime', 'estimated_delivery_from' => 'date', 'estimated_delivery_to' => 'date', 'weight_kg' => 'decimal:2', 'max_dimension_cm' => 'decimal:2', 'pickup_reminded_on' => 'date', 'receipt_voided_at' => 'datetime', 'pricing_version' => 'integer', 'quoted_price_cents' => 'integer', 'rate_snapshot' => 'array', 'payment_proposed_at' => 'datetime', 'payment_confirmed_at' => 'datetime', 'packages' => 'array', 'conversation_expires_at' => 'datetime', 'status' => OrderStatus::class, 'pickup_date' => 'date', 'rejected_at' => 'datetime', 'tracking_started_at' => 'datetime', 'delivered_at' => 'datetime', 'paid_at' => 'datetime', 'estimated_at' => 'datetime', 'price_cents' => 'integer', 'parcel_value_cents' => 'integer', 'version' => 'integer'];
+        return ['goods_payment' => GoodsPayment::class, 'goods_pickup_mode' => GoodsPickupMode::class, 'shipping_payer' => ShippingPayer::class, 'cod_amount_cents' => 'integer', 'cod_confirmed_at' => 'datetime', 'logistics_version' => 'integer', 'custody' => Custody::class, 'picked_up_at' => 'datetime', 'warehoused_at' => 'datetime', 'dispatched_at' => 'datetime', 'delay_reported_at' => 'datetime', 'pickup_point' => 'array', 'delivery_point' => 'array', 'assigned_at' => 'datetime', 'carrier_cost_cents' => 'integer', 'carrier_handed_at' => 'datetime', 'estimated_delivery_from' => 'date', 'estimated_delivery_to' => 'date', 'weight_kg' => 'decimal:2', 'max_dimension_cm' => 'decimal:2', 'pickup_reminded_on' => 'date', 'receipt_voided_at' => 'datetime', 'pricing_version' => 'integer', 'quoted_price_cents' => 'integer', 'rate_snapshot' => 'array', 'payment_proposed_at' => 'datetime', 'payment_confirmed_at' => 'datetime', 'packages' => 'array', 'conversation_expires_at' => 'datetime', 'status' => OrderStatus::class, 'pickup_date' => 'date', 'rejected_at' => 'datetime', 'tracking_started_at' => 'datetime', 'delivered_at' => 'datetime', 'paid_at' => 'datetime', 'estimated_at' => 'datetime', 'price_cents' => 'integer', 'parcel_value_cents' => 'integer', 'version' => 'integer'];
     }
 
     /** @return array{state: string, label: string, paid_at: ?string, amount_cents: int, remaining_cents: ?int} */
@@ -133,9 +137,36 @@ class Order extends Model
         };
     }
 
+    /** Totale storico (valore dichiarato più tariffa): resta solo per gli ordini creati prima del pagamento della merce. */
     public function totalCents(): ?int
     {
         return $this->price_cents === null ? null : ($this->parcel_value_cents ?? 0) + $this->price_cents;
+    }
+
+    /**
+     * Quanto paga il destinatario alla consegna, calcolato solo dal server. Null per gli ordini creati prima della funzione.
+     *
+     * @return array{goods_payment: string, shipping_payer: string, goods_cents: int, tariff_cents: ?int, total_cents: ?int, cod_confirmed: bool}|null
+     */
+    public function recipientCharge(): ?array
+    {
+        return RecipientCharge::forOrder($this);
+    }
+
+    public function financeOperations(): HasMany
+    {
+        return $this->hasMany(FinanceOperation::class);
+    }
+
+    /** Merce da pagare alla consegna non ancora presa in carico: al ritiro il rider indica se l'ha pagata o se è in contrassegno. */
+    public function needsGoodsPickupMode(): bool
+    {
+        return $this->goods_payment === GoodsPayment::CashOnDelivery && $this->goods_pickup_mode === null;
+    }
+
+    public function awaitsCodConfirmation(): bool
+    {
+        return $this->goods_payment === GoodsPayment::CashOnDelivery && $this->cod_confirmed_at === null;
     }
 
     public function priceProposals(): HasMany

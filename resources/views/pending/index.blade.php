@@ -3,6 +3,7 @@
         <nav class="pending-switch" aria-label="Vista dei sospesi">
             <a @class(['btn', 'is-active' => $selectedState !== 'paid']) href="{{ route('pending.index', [...request()->only(['q', 'customer_id', 'direction', 'sort']), 'state' => 'outstanding']) }}" @if($selectedState !== 'paid') aria-current="page" @endif><x-ui.icon name="hourglass-split" />Da saldare</a>
             <a @class(['btn', 'is-active' => $selectedState === 'paid']) href="{{ route('pending.index', [...request()->only(['q', 'customer_id', 'direction', 'sort']), 'state' => 'paid']) }}" @if($selectedState === 'paid') aria-current="page" @endif><x-ui.icon name="archive" />Archivio Sospesi</a>
+            @if(\App\GoodsPayment::enabled() || \App\Models\FinanceOperation::query()->exists())<a class="btn" href="{{ route('pending.goods') }}"><x-ui.icon name="bag-check" />Contrassegni</a>@endif
         </nav>
         <x-ui.icon-button action="add" label="Registra sospeso" data-dialog-open="pending-create" aria-controls="pending-create" aria-haspopup="dialog" /></div></header>
     <x-ui.filters :reset="route('pending.index')">

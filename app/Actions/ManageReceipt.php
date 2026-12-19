@@ -10,6 +10,7 @@ use App\Models\ReceiptReversal;
 use App\Models\User;
 use App\OrderStatus;
 use App\Support\AccountingPeriod;
+use App\Support\GoodsLedger;
 use App\Support\Money;
 use App\Support\OrderPrice;
 use App\Support\ShippingEconomics;
@@ -21,7 +22,29 @@ class ManageReceipt
 {
     public function __construct(private RecordEconomicAudit $audit, private NotifyAccountingParticipants $notify, private OrderPrice $price, private ShippingEconomics $economics) {}
 
-    /** @param array{action: string, version: int|string, note?: string, received_amount?: string} $data */
+    /**
+     * Chi ha in mano il denaro della merce riscossa: il rider che ha consegnato (predefinito) oppure la sede.
+     * Sono ammessi solo i rider collegati a questa spedizione.
+     */
+    private function goodsHolder(Order $order, ?string $choice): ?int
+    {
+        if ($choice === 'office') {
+            return null;
+        }
+        $delivery = $order->deliveryEvent()->first()?->rider_id;
+        $allowed = array_values(array_unique(array_filter([$delivery, $order->delivery_rider_id, $order->custody_rider_id, $order->rider_id, $order->pickup_rider_id])));
+        if ($choice === null) {
+            return $allowed[0] ?? null;
+        }
+        $holder = User::where('slug', $choice)->value('id');
+        if (! in_array($holder, $allowed, true)) {
+            throw ValidationException::withMessages(['goods_holder' => 'Scegli il rider della spedizione oppure la sede.']);
+        }
+
+        return $holder;
+    }
+
+    /** @param array{action: string, version: int|string, note?: string, received_amount?: string, goods_holder?: ?string} $data */
     public function handle(User $actor, Order $order, array $data): string
     {
         return DB::transaction(function () use ($actor, $order, $data): string {
@@ -61,6 +84,10 @@ class ManageReceipt
                 $order->paid_at = now();
                 $order->paid_by = $actor->id;
                 $message = $refundedReversal ? 'Nuovo incasso effettivo registrato dopo il rimborso, senza duplicare il ricavo.' : 'Movimento registrato nel bilancio.';
+                // Pagamento alla consegna: nella stessa transazione si registra la merce riscossa, che non è un ricavo.
+                if ($goods = app(GoodsLedger::class)->recordCollection($actor, $order, $this->goodsHolder($order, $data['goods_holder'] ?? null))) {
+                    $message .= ' Merce riscossa: '.Money::format($goods->amount_cents).($order->goods_pickup_mode?->isAdvance() ? ', recupero dell’anticipo.' : ', da restituire al negozio.');
+                }
             } elseif ($action === 'reverse') {
                 abort_if(ReceiptReversal::where('order_id', $order->id)->whereNull('restored_at')->exists(), 409, 'Esiste già uno storno aperto.');
                 abort_if($order->paid_at && $net !== $order->price_cents, 409, 'L’incasso segnato come saldato non coincide con i movimenti: riconcilia lo storico.');
@@ -88,6 +115,7 @@ class ManageReceipt
                     $corrected += $remaining;
                 }
                 abort_unless($corrected === $net, 409, 'Collegamenti contabili non coerenti: nessuna rettifica applicata.');
+                app(GoodsLedger::class)->reverseCollection($actor, $order, $reason);
                 if ($pending && $pending->state !== 'cancelled') {
                     $this->pendingState($actor, $pending, 'cancelled', $reason);
                 }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Actions\SendEmailOtp;
 use App\Actions\VerifyEmailOtp;
+use App\GoodsPayment;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Rules\SafePasswordLength;
@@ -148,7 +149,7 @@ class CustomerAuthController extends Controller
     {
         $user = $request->user('customer');
 
-        return response()->json(['user' => ['slug' => $user->slug, 'name' => $user->name, 'first_name' => $user->first_name, 'last_name' => $user->last_name, 'email' => $user->email, 'sender_type' => $user->sender_type, 'business_type' => $user->business_type, 'business_description' => $user->business_description, 'notify_orders' => $user->notify_orders, 'notify_messages' => $user->notify_messages, 'portal_preferences' => $user->portal_preferences ?? []], 'csrf_token' => csrf_token()]);
+        return response()->json(['user' => ['slug' => $user->slug, 'name' => $user->name, 'first_name' => $user->first_name, 'last_name' => $user->last_name, 'email' => $user->email, 'sender_type' => $user->sender_type, 'business_type' => $user->business_type, 'business_description' => $user->business_description, 'notify_orders' => $user->notify_orders, 'notify_messages' => $user->notify_messages, 'portal_preferences' => $user->portal_preferences ?? [], 'goods_payment_enabled' => GoodsPayment::enabled()], 'csrf_token' => csrf_token()]);
     }
 
     public function logout(Request $request): JsonResponse

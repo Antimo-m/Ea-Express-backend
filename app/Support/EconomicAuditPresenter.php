@@ -2,9 +2,11 @@
 
 namespace App\Support;
 
+use App\GoodsPayment;
 use App\Models\EconomicAudit;
 use App\Models\FinancialMovement;
 use App\OrderStatus;
+use App\ShippingPayer;
 use Illuminate\Support\Carbon;
 
 class EconomicAuditPresenter
@@ -14,6 +16,7 @@ class EconomicAuditPresenter
         'cash_confirmation' => 'Attestazione del pagamento', 'cash_amount_cents' => 'Movimento effettivo di denaro', 'original_amount_cents' => 'Importo originale', 'collected_cents' => 'Incassato', 'corrected_cents' => 'Rettificato', 'restore_reason' => 'Motivo del ripristino', 'restored_at' => 'Ripristinato il',
         'carrier_cost_cents' => 'Costo vettore', 'ea_amount_cents' => 'Quota EA-Express', 'amount_cents' => 'Importo', 'settled_cents' => 'Totale saldato', 'price_cents' => 'Tariffa',
         'previous_price_cents' => 'Tariffa precedente', 'quoted_price_cents' => 'Tariffa iniziale', 'parcel_value_cents' => 'Valore merce',
+        'goods_payment' => 'Pagamento della merce', 'cod_amount_cents' => 'Da riscuotere per la merce', 'shipping_payer' => 'Spedizione pagata da', 'cod_confirmed' => 'Contrassegno confermato',
         'description' => 'Causale', 'subject' => 'Soggetto', 'notes' => 'Note', 'note' => 'Nota',
         'reason' => 'Motivazione', 'receipt_void_reason' => 'Motivo dello storno', 'state' => 'Stato', 'price_state' => 'Stato tariffa', 'resolution' => 'Verifica del denaro',
         'status' => 'Stato spedizione', 'kind' => 'Tipo di movimento', 'direction' => 'Direzione',
@@ -57,6 +60,7 @@ class EconomicAuditPresenter
             'settlement.created' => 'Pagamento del sospeso registrato', 'settlement.corrected' => 'Pagamento del sospeso corretto',
             'pending.assigned' => 'Cliente associato al sospeso storico', 'pending.created' => 'Sospeso creato', 'pending.settled' => 'Pagamento applicato al sospeso', 'pending.corrected', 'pending.update' => 'Sospeso aggiornato', 'pending.cancel' => 'Sospeso annullato',
             'movement.created' => 'Movimento creato', 'movement.updated' => 'Movimento modificato', 'movement.voided' => 'Movimento annullato',
+            'goods.terms_set' => 'Pagamento della merce indicato', 'goods.cod_confirmed' => 'Contrassegno confermato dall’admin',
             'price.quoted' => 'Tariffa calcolata', 'price.confirmed' => 'Tariffa confermata', 'price.requoted' => 'Tariffa ricalcolata', 'order.economics_updated' => 'Dati economici aggiornati',
             'payment.proposed' => 'Proposta storica di pagamento', 'payment.confirmed' => 'Accordo storico di pagamento',
             'accounting.closed' => 'Periodo contabile chiuso', 'accounting.reopened' => 'Periodo contabile riaperto',
@@ -101,6 +105,12 @@ class EconomicAuditPresenter
         }
         if ($field === 'resolution') {
             return ['refund_paid' => 'Rimborso pagato, documentazione verificata', 'refund_unpaid' => 'Rimborso non eseguito, compensazione registrata', 'retained' => 'Denaro originale ancora trattenuto', 'refunded' => 'Denaro originale già restituito', 'links' => 'Collegamenti storici verificati', 'partial' => 'Incasso parziale verificato'][$value] ?? (string) $value;
+        }
+        if ($field === 'goods_payment') {
+            return GoodsPayment::tryFrom((string) $value)?->label() ?? (string) $value;
+        }
+        if ($field === 'shipping_payer') {
+            return ShippingPayer::tryFrom((string) $value)?->label() ?? (string) $value;
         }
         if ($field === 'direction') {
             return $value === 'incoming' ? 'Entrata' : 'Uscita';

@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\BookingRulesController;
 use App\Http\Controllers\Api\CustomerAuthController as Auth;
 use App\Http\Controllers\Api\CustomerFeedbackController;
+use App\Http\Controllers\Api\CustomerGoodsController;
 use App\Http\Controllers\Api\CustomerLabelController;
 use App\Http\Controllers\Api\CustomerMessageController as Messages;
 use App\Http\Controllers\Api\CustomerOrderController as Orders;
@@ -44,6 +45,7 @@ Route::prefix('api/v1/customer')->name('customer.')->middleware('throttle:custom
         Route::get('booking-rules', BookingRulesController::class);
         Route::get('pending', [CustomerPendingController::class, 'index']);
         Route::get('pending/{account}', [CustomerPendingController::class, 'show']);
+        Route::get('goods-payments', [CustomerGoodsController::class, 'index']);
         Route::get('statistics', CustomerStatisticsController::class);
         Route::get('dashboard', [Workspace::class, 'dashboard']);
         Route::get('rates', [ShippingRateController::class, 'index']);

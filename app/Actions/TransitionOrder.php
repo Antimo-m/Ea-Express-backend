@@ -3,12 +3,15 @@
 namespace App\Actions;
 
 use App\Custody;
+use App\GoodsPayment;
+use App\GoodsPickupMode;
 use App\LogisticsEventType;
 use App\Models\Order;
 use App\Models\User;
 use App\OrderStatus;
 use App\Support\AccountingPeriod;
 use App\Support\DeliveryDeadline;
+use App\Support\GoodsLedger;
 use App\Support\Money;
 use App\Support\OperationalAssignees;
 use App\Support\OrderPrice;
@@ -31,7 +34,9 @@ class TransitionOrder
     {
         DB::transaction(function () use ($order, $user, $data) {
             // Una spedizione a 0 € registra il proprio incasso alla consegna: il controllo contabile si blocca prima di utente e ordine.
-            $accounting = ($data['status'] ?? null) === OrderStatus::Delivered->value && Order::whereKey($order->id)->where('price_cents', 0)->exists()
+            // Anche il ritiro di una merce da pagare alla consegna scrive nel registro della merce: stesso blocco, preso per primo.
+            $goodsPickup = ($data['status'] ?? null) === OrderStatus::PickedUp->value && Order::whereKey($order->id)->where('goods_payment', GoodsPayment::CashOnDelivery->value)->whereNull('goods_pickup_mode')->exists();
+            $accounting = $goodsPickup || (($data['status'] ?? null) === OrderStatus::Delivered->value && Order::whereKey($order->id)->where('price_cents', 0)->exists())
                 ? AccountingPeriod::lock() : null;
             $user = User::query()->lockForUpdate()->findOrFail($user->id);
             abort_unless($user->is_active && $user->isStaff(), 403);
@@ -79,6 +84,28 @@ class TransitionOrder
             }
             if ($locked->shipping_type === 'external' && $next === OrderStatus::Accepted) {
                 abort_unless($locked->quoted_price_cents !== null, 409, 'Configura prima la tariffa fuori regione.');
+            }
+            if ($next === OrderStatus::PickedUp && $locked->needsGoodsPickupMode()) {
+                // Merce da pagare alla consegna: chi ritira dichiara se l'ha pagata al negozio (con quale denaro) o se è in contrassegno.
+                $mode = GoodsPickupMode::tryFrom((string) ($data['goods_pickup'] ?? ''));
+                if (! $mode) {
+                    throw ValidationException::withMessages(['goods_pickup' => 'Indica come prendi la merce: pagata al negozio oppure in contrassegno.']);
+                }
+                abort_unless($accounting, 409, 'Dati aggiornati da un’altra operazione: ricarica la pagina.');
+                $accounting->assertOpen(now());
+                app(GoodsLedger::class)->recordPickup($user, $locked, $mode);
+            }
+            if ($next === OrderStatus::Delivered && $locked->needsGoodsPickupMode()) {
+                throw ValidationException::withMessages(['status' => 'Manca la modalità di ritiro della merce: l’amministrazione deve registrarla prima della consegna.']);
+            }
+            // Il contrassegno proposto dal negozio diventa riscuotibile solo con la conferma esplicita dell'importo esatto.
+            if ($next === OrderStatus::Accepted && $locked->awaitsCodConfirmation()) {
+                if ((int) ($data['cod_confirmation'] ?? 0) !== $locked->cod_amount_cents) {
+                    throw ValidationException::withMessages(['cod_confirmation' => 'Conferma l’importo da riscuotere per la merce proposto dal negozio ('.Money::format($locked->cod_amount_cents).').']);
+                }
+                $locked->cod_confirmed_at = now();
+                $locked->cod_confirmed_by = $user->id;
+                app(RecordEconomicAudit::class)->handle($user, $locked, 'goods.cod_confirmed', ['cod_amount_cents' => $locked->cod_amount_cents, 'cod_confirmed' => false], ['cod_amount_cents' => $locked->cod_amount_cents, 'cod_confirmed' => true]);
             }
             if ($locked->shipping_type === 'external' && $next === OrderStatus::Delivered) {
                 $locked->carrier_status = 'delivered';

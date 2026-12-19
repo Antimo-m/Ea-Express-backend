@@ -25,6 +25,7 @@ class PaymentController extends Controller
             'confirmed' => ['exclude_unless:action,reconcile', 'accepted'],
             'note' => ['exclude_if:action,receive', 'required', 'string', 'max:500', new PlainText(multiline: true)],
             'version' => ['required', 'integer', 'min:1'],
+            'goods_holder' => ['exclude_unless:action,receive', 'nullable', 'string', 'max:40'],
         ]);
         $message = $data['action'] === 'reconcile' ? $reconcile->handle($request->user(), $order, $data) : $manage->handle($request->user(), $order, $data);
 

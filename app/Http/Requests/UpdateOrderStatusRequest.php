@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\GoodsPickupMode;
 use App\OrderStatus;
 use App\Support\OperationalAssignees;
 use App\Support\TextFields;
@@ -35,6 +36,8 @@ class UpdateOrderStatusRequest extends FormRequest
             'note' => ['required_if:status,rejected,cancelled,delivery_issue,delivery_attempted,rescheduled', 'nullable', 'string', Rule::when($this->input('status') === OrderStatus::Cancelled->value, ['min:5']), 'max:2000', ...TextFields::description(multiline: true)],
             'public_note' => ['nullable', 'string', 'max:500', ...TextFields::description()],
             'price' => [Rule::requiredIf(fn () => $this->input('status') === 'accepted' && $this->route('order')->pricing_version !== 1), 'nullable', 'regex:/^\d{1,6}(?:[.,]\d{1,2})?$/D'],
+            'cod_confirmation' => ['exclude_unless:status,accepted', 'nullable', 'integer', 'min:1'],
+            'goods_pickup' => ['exclude_unless:status,picked_up', 'nullable', Rule::enum(GoodsPickupMode::class)],
             'estimated_at' => ['prohibited_unless:status,rescheduled', 'required_if:status,rescheduled', 'nullable', 'date_format:Y-m-d\TH:i', 'after:'.now('Europe/Rome')->format('Y-m-d H:i:s')],
         ];
     }

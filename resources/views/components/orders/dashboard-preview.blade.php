@@ -32,6 +32,7 @@
         @if($order->urgency === 'urgent')
             <span class="preview-urgent">Urgente</span>
         @endif
+        <x-orders.goods-charge :order="$order" />
     </footer>
     <x-ui.icon name="arrow-up-right" class="preview-open" />
 </a>

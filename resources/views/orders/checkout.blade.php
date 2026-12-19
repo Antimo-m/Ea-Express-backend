@@ -43,12 +43,25 @@
             </div>
             <aside class="checkout-summary" aria-labelledby="checkout-summary-heading">
                 <p class="eyebrow">LA RICHIESTA</p><h3 id="checkout-summary-heading">Riepilogo economico</h3>
+                @if($charge = $review['recipient_charge'] ?? null)
+                <dl class="checkout-amounts">
+                    <div><dt>Valore della merce</dt><dd>{{ \App\Support\Money::format($review['parcel_value_cents']) }}</dd></div>
+                    <div><dt>Tariffa di spedizione</dt><dd>{{ \App\Support\Money::format($review['shipping_price_cents']) }}</dd></div>
+                    <div class="checkout-total"><dt>Da riscuotere alla consegna</dt><dd>{{ $charge['total_cents'] === null ? 'Da confermare' : \App\Support\Money::format($charge['total_cents']) }}</dd></div>
+                </dl>
+                @if($charge['goods_payment'] === 'prepaid')
+                <p class="checkout-total-note"><strong>Merce già pagata: il destinatario non paga nulla.</strong> La spedizione ({{ \App\Support\Money::format($review['shipping_price_cents']) }}) è a carico del mittente e resta dovuta a EA-Express.</p>
+                @else
+                <p class="checkout-total-note"><strong>Paga il destinatario alla consegna: merce più spedizione, in contanti e per intero.</strong> Confermando, confermi anche l’importo da riscuotere.</p>
+                @endif
+                @else
                 <dl class="checkout-amounts">
                     <div><dt>Valore dichiarato del pacco</dt><dd>{{ \App\Support\Money::format($review['parcel_value_cents']) }}</dd></div>
                     <div><dt>Tariffa di spedizione</dt><dd>{{ \App\Support\Money::format($review['shipping_price_cents']) }}</dd></div>
                     <div class="checkout-total"><dt>Totale finale</dt><dd>{{ \App\Support\Money::format($review['total_cents']) }}</dd></div>
                 </dl>
                 <p class="checkout-total-note">Il totale comprende valore dichiarato e spedizione. Il valore della merce è distinto dalla tariffa e non rappresenta un incasso del servizio.</p>
+                @endif
                 <div class="checkout-assurance"><x-ui.icon name="shield-check" /><p>La tariffa viene verificata nuovamente alla conferma. Nessun importo può essere modificato da questa pagina.</p></div>
                 @if($quote['reason'] ?? null)<p class="checkout-rate-note" role="status">{{ $quote['reason'] }}</p>@endif
                 @unless($review['checkout_token'])<p class="alert alert-danger checkout-unavailable" role="alert">La tariffa non è disponibile. Torna ai dati e controlla la destinazione oppure il listino.</p>@endunless
